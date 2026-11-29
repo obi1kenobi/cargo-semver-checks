@@ -86,6 +86,8 @@ jobs:
             os: macos-latest
           - target: x86_64-pc-windows-msvc
             os: windows-latest
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
     runs-on: ${{ matrix.os || 'ubuntu-22.04' }}
     steps:
       - name: Checkout
@@ -154,8 +156,8 @@ jobs:
             "$ASSET_DIR"/cargo-semver-checks-*.tar.gz
             "$ASSET_DIR"/cargo-semver-checks-*.zip
           )
-          if [[ "${#assets[@]}" -lt 8 ]]; then
-            echo "Expected at least 8 release assets, found ${#assets[@]}" >&2
+          if [[ "${#assets[@]}" -lt 10 ]]; then
+            echo "Expected at least 10 release assets, found ${#assets[@]}" >&2
             exit 1
           fi
 
