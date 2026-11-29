@@ -479,6 +479,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs:
       - build-script-policy
+    defaults:
+      run:
+        shell: pwsh
     env:
       CARGO_INCREMENTAL: 0
       SCCACHE_GHA_ENABLED: "true"
@@ -1961,6 +1964,9 @@ jobs:
         protocol: ["sparse"]  # the git protocol is no longer supported
     needs:
       - build-binary-windows
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - name: Checkout cargo-semver-checks
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
