@@ -37,8 +37,8 @@ SemverQuery(
                 item {
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
-                        # If the baseline trait was sealed, downstream crates couldn't implement it,
-                        # so whether the new type has a default value makes no difference to them.
+                        # If the baseline trait was sealed, `sealed_trait_associated_type_added`
+                        # reports the new associated type instead.
                         public_api_sealed @filter(op: "!=", value: ["$true"])
                         # This lint doesn't check dyn-compatibility: if the new type makes the trait
                         # no longer dyn-compatible, `trait_no_longer_dyn_compatible` reports that too.
