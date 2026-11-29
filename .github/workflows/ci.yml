@@ -470,16 +470,18 @@ jobs:
         run: chmod +x bins/cargo-semver-checks
 
   build-binary-windows:
-    # It could be easily combined into a single job with build-binary using the
-    # matrix strategy, but it is not a good idea. Building the tool on Windows
-    # is much slower and if the matrix strategy is used, there is currently no
-    # supported by GitHub Actions way to depend only on a single case. It means
-    # all semver checks below would have to wait before both binaries are built,
-    # which would make whole CI last longer.
+    # Jobs that depend on a matrix wait for every build in it.
+    # Keeping the slower Windows builds separate lets Linux semver checks start sooner.
     name: Build binary (Windows)
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: &windows-runners [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
     needs:
       - build-script-policy
+    defaults:
+      run:
+        shell: pwsh
     env:
       CARGO_INCREMENTAL: 0
       SCCACHE_GHA_ENABLED: "true"
@@ -523,7 +525,7 @@ jobs:
       - name: upload binary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cargo-semver-checks-windows
+          name: cargo-semver-checks-windows-${{ runner.arch }}
           path: bins\
 
   cross-version-caching:
@@ -1955,12 +1957,16 @@ jobs:
     # after a fresh Rust installation, when the registry index does not exist yet
     # (see https://github.com/frewsxcv/rust-crates-index/issues/97).
     name: 'Semver: ref-slice fork (Windows)'
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        os: *windows-runners
         protocol: ["sparse"]  # the git protocol is no longer supported
     needs:
       - build-binary-windows
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - name: Checkout cargo-semver-checks
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1987,14 +1993,14 @@ jobs:
       - name: Download binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: cargo-semver-checks-windows
+          name: cargo-semver-checks-windows-${{ runner.arch }}
           path: bins\
 
       - name: Restore rustdoc
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: ${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('semver\**\Cargo.lock') }}-${{ github.job }}-rustdoc
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('semver\**\Cargo.lock') }}-${{ github.job }}-rustdoc
           path: subject\target\semver-checks\cache
 
       - name: Restore cargo index and rustdoc target dir
@@ -2033,7 +2039,8 @@ jobs:
           $EXPECTED = "--- failure function_missing: pub fn removed or renamed ---"
           cat output | grep failure | Out-File -FilePath failure_line
           cat failure_line
-          grep "$EXPECTED" failure_line
+          grep -F -- "$EXPECTED" failure_line
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Ensure the following fragment (not full line!) is in the output file:
           grep '  function ref_slice::ref_slice, previously in file' output
 
@@ -2046,7 +2053,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.cache.outputs.cache-hit != 'true'
         with:
-          key: ${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('semver\**\Cargo.lock') }}-${{ github.job }}-rustdoc
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('semver\**\Cargo.lock') }}-${{ github.job }}-rustdoc
           path: subject\target\semver-checks\cache
 
   run-on-perf-event-open-sys2:
