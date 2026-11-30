@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/build-release-binaries.yml:
+    ignore:
+      # actionlint 1.7.12 predates the reusable job's workflow identity: https://github.com/rhysd/actionlint/issues/757
+      - '^property "workflow_(repository|sha)" is not defined in object type \{check_run_id:'

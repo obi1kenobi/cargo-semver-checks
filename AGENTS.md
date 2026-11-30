@@ -79,3 +79,18 @@ If adding new test crates, snapshots, and/or new lints, then additionally:
 - Run `./scripts/regenerate_test_rustdocs.sh` then use `insta` and `cargo-insta` appropriately to update any snapshots. Review the snapshots to ensure they are correct and expected for the code change you propsed.
 
 If you added a new lint and its snapshot file shows no matches, then either your new test crate code is wrong (or missing) or the lint query isn't working as expected. Lint additions that don't match any test cases will not be accepted, so do not ignore the problem: either debug and fix it, or say you got stuck and ask for help.
+
+## Recovering a failed release binary build
+
+Once **Tag and create release** succeeds, the binaries can be rebuilt independently.
+A fresh tag dispatch requires the tagged `build-binaries.yml` to contain the call to the builder on `main`.
+
+- For a transient failure, choose **Re-run failed jobs** on the original GitHub Actions run
+  (`gh run rerun <run-id> --failed`) while the required build artifacts are available.
+  This uses the original builder revision and reuses artifacts from successful jobs.
+- If any required artifacts have expired (they are retained for one day), start a fresh run with
+  `gh workflow run build-binaries.yml --ref <release-tag>`. This rebuilds every target.
+  Use the same command after merging a builder fix to `main`. The release tag selects the
+  source commit for the build and its attestation, and `main` supplies the builder.
+
+If the fix requires changing the published crate's source, release a new version with its own tag.

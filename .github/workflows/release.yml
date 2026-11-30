@@ -141,12 +141,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   upload-binary:
-    name: Run the build-binaries workflow
+    name: Build, attest, and upload release binaries
     needs:
       - tag-and-make-release
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
-    uses: ./.github/workflows/build-binaries.yml
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-release-binaries.yml
     with:
       publish-tag: ${{ inputs.publish-tag }}

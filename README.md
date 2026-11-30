@@ -42,6 +42,7 @@ and file location that are the cause of the problem, as well as a link
 to the implementation of that query in the current version of the tool.
 
 ## FAQ
+- [How can I verify a downloaded release binary?](#how-can-i-verify-a-downloaded-release-binary)
 - [What Rust versions does `cargo-semver-checks` support?](#what-rust-versions-does-cargo-semver-checks-support)
 - [Can I use `cargo-semver-checks` with `nightly` Rust?](#can-i-use-cargo-semver-checks-with-nightly-rust)
 - [What if my project needs stronger guarantees around supported Rust versions?](#what-if-my-project-needs-stronger-guarantees-around-supported-rust-versions)
@@ -59,6 +60,23 @@ to the implementation of that query in the current version of the tool.
 - [How is `cargo-semver-checks` similar to and different from other tools?](#how-is-cargo-semver-checks-similar-to-and-different-from-other-tools)
 - [Why is it sometimes `cargo-semver-check` and `cargo-semver-checks`?](#why-is-it-sometimes-cargo-semver-check-and-cargo-semver-checks)
 - [What is the MSRV policy with respect to semver?](#what-is-the-msrv-policy-with-respect-to-semver)
+
+### How can I verify a downloaded release binary?
+
+For releases with a build attestation, use the GitHub CLI to verify the downloaded
+`.tar.gz` or `.zip` archive before extracting it. Set `tag` to the release tag
+and `archive` to the path of your download.
+
+```sh
+repo=obi1kenobi/cargo-semver-checks
+commit=$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha) &&
+  gh attestation verify "$archive" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/build-release-binaries.yml" \
+    --source-digest "$commit"
+```
+
+Checking the tagged commit works for both the original build, which runs on `main`,
+and a later rebuild, which runs on the release tag.
 
 ### What Rust versions does `cargo-semver-checks` support?
 

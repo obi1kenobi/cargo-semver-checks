@@ -1,0 +1,271 @@
+name: Build release binaries
+
+on:
+  workflow_call:
+    inputs:
+      publish-tag:
+        description: Tag created by the release workflow on the default branch. Rebuilds use the dispatched tag.
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: build-binaries
+
+env:
+  PUBLISH_TAG: ${{ inputs.publish-tag || github.ref_name }}
+  RUST_BACKTRACE: 1
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build-script-policy:
+    name: Reject unapproved build scripts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      # The signer uses the same matrix to select each target's archives.
+      matrix: >-
+        {"include": [
+          {"target": "aarch64-unknown-linux-gnu"},
+          {"target": "aarch64-unknown-linux-musl"},
+          {"target": "aarch64-apple-darwin", "os": "macos-latest"},
+          {"target": "x86_64-unknown-linux-gnu"},
+          {"target": "x86_64-unknown-linux-musl"},
+          {"target": "x86_64-apple-darwin", "os": "macos-latest"},
+          {"target": "x86_64-pc-windows-msvc", "os": "windows-latest"},
+          {"target": "aarch64-pc-windows-msvc", "os": "windows-11-arm"}
+        ]}
+    steps:
+      - name: Validate the release ref
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REQUESTED_TAG: ${{ inputs.publish-tag }}
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" && -n "$REQUESTED_TAG" ]] ||
+             [[ "$GITHUB_REF_TYPE" == tag && -z "$REQUESTED_TAG" ]]; then
+            exit 0
+          fi
+          echo "Start a new release on $DEFAULT_BRANCH, or rebuild with gh workflow run build-binaries.yml --ref <release-tag>" >&2
+          exit 1
+
+      - name: Checkout the trusted build-script policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A rebuild runs the caller from the release tag. Take the policy from the builder's revision.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+
+      - name: Preserve the trusted build-script policy outside the worktree
+        run: |
+          set -euo pipefail
+          policy_dir="$RUNNER_TEMP/trusted-build-script-policy"
+          mkdir "$policy_dir"
+          cp -- .github/build-script-exceptions.txt "$policy_dir/"
+          cp -- .github/scripts/check_build_scripts.py "$policy_dir/"
+
+      - name: Checkout the release tag without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.PUBLISH_TAG }}
+          persist-credentials: false
+
+      - name: Validate the release source
+        run: |
+          set -euo pipefail
+          # GitHub's build provenance identifies the commit that triggered the run.
+          tag_commit="$(git rev-parse HEAD)"
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "The release tag points to $tag_commit, but this run attests $GITHUB_SHA" >&2
+            exit 1
+          fi
+          policy_dir="$RUNNER_TEMP/trusted-build-script-policy"
+          # The release tag may omit scripts approved by the current policy.
+          # Allow absence only; present scripts still require an exact path and digest.
+          python3 "$policy_dir/check_build_scripts.py" \
+            --repository "$GITHUB_WORKSPACE" \
+            --exceptions "$policy_dir/build-script-exceptions.txt" \
+            --allow-missing-approved-build-scripts
+
+  build-binary:
+    name: Build ${{ matrix.target }}
+    needs:
+      - build-script-policy
+    permissions:
+      contents: read
+    strategy:
+      matrix: ${{ fromJSON(needs.build-script-policy.outputs.matrix) }}
+    runs-on: ${{ matrix.os || 'ubuntu-22.04' }}
+    # GitHub combines nonempty matrix outputs by key. Give each archive its own key
+    # so successful builds keep their IDs when a failed target is retried.
+    outputs:
+      aarch64-unknown-linux-gnu: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && steps.tar.outputs.artifact-id || '' }}
+      aarch64-unknown-linux-musl: ${{ matrix.target == 'aarch64-unknown-linux-musl' && steps.tar.outputs.artifact-id || '' }}
+      aarch64-apple-darwin: ${{ matrix.target == 'aarch64-apple-darwin' && steps.tar.outputs.artifact-id || '' }}
+      x86_64-unknown-linux-gnu: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && steps.tar.outputs.artifact-id || '' }}
+      x86_64-unknown-linux-musl: ${{ matrix.target == 'x86_64-unknown-linux-musl' && steps.tar.outputs.artifact-id || '' }}
+      x86_64-apple-darwin: ${{ matrix.target == 'x86_64-apple-darwin' && steps.tar.outputs.artifact-id || '' }}
+      x86_64-pc-windows-msvc: ${{ matrix.target == 'x86_64-pc-windows-msvc' && steps.tar.outputs.artifact-id || '' }}
+      x86_64-pc-windows-msvc-zip: ${{ matrix.target == 'x86_64-pc-windows-msvc' && steps.zip.outputs.artifact-id || '' }}
+      aarch64-pc-windows-msvc: ${{ matrix.target == 'aarch64-pc-windows-msvc' && steps.tar.outputs.artifact-id || '' }}
+      aarch64-pc-windows-msvc-zip: ${{ matrix.target == 'aarch64-pc-windows-msvc' && steps.zip.outputs.artifact-id || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: stable
+          rustflags: ""
+          build-warnings: ""
+          cache: false
+
+      - name: Build and package binary
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        with:
+          bin: cargo-semver-checks
+          target: ${{ matrix.target }}
+          ref: refs/tags/${{ env.PUBLISH_TAG }}
+          tar: all
+          zip: windows
+          dry-run: true
+          dry-run-intended: true
+        env:
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+          CARGO_PROFILE_RELEASE_LTO: true
+
+      - name: Upload release tarball
+        id: tar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: cargo-semver-checks-${{ matrix.target }}.tar.gz
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload release ZIP
+        if: contains(matrix.target, '-windows-')
+        id: zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: cargo-semver-checks-${{ matrix.target }}.zip
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+
+  attest-binaries:
+    name: Attest release archives
+    needs:
+      - build-script-policy
+      - build-binary
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    outputs:
+      checksums: ${{ steps.archives.outputs.checksums }}
+      artifact-ids: ${{ steps.select.outputs.artifact-ids }}
+    steps:
+      - name: Select the artifacts uploaded by the release builds
+        id: select
+        env:
+          MATRIX: ${{ needs.build-script-policy.outputs.matrix }}
+          BUILD_OUTPUTS: ${{ toJSON(needs.build-binary.outputs) }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          # Another job in this run can replace a named artifact. Only the producer's
+          # job output identifies the immutable upload that belongs to this build.
+          outputs = json.loads(os.environ["BUILD_OUTPUTS"])
+          ids = []
+          names = []
+          for entry in json.loads(os.environ["MATRIX"])["include"]:
+              target = entry["target"]
+              archives = [(target, "tar.gz")]
+              if "-windows-" in target:
+                  archives.append((f"{target}-zip", "zip"))
+              for key, extension in archives:
+                  artifact_id = outputs.get(key, "")
+                  if not re.fullmatch(r"[1-9][0-9]*", artifact_id):
+                      raise SystemExit(f"Expected one artifact ID for {key}, got {artifact_id!r}")
+                  ids.append(artifact_id)
+                  names.append(f"cargo-semver-checks-{target}.{extension}")
+
+          Path(os.environ["RUNNER_TEMP"], "release-archive-names").write_text("\n".join(names) + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"artifact-ids={','.join(ids)}", file=output)
+
+      - name: Download the selected release archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.select.outputs.artifact-ids }}
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Identify the archives to attest
+        id: archives
+        working-directory: ${{ runner.temp }}/release-assets
+        run: |
+          set -euo pipefail
+          # A partial download can succeed if some IDs have expired. Require every archive.
+          mapfile -t archives < "$RUNNER_TEMP/release-archive-names"
+          sha256sum -- "${archives[@]}" > "$RUNNER_TEMP/SHA256SUMS"
+          {
+            echo 'checksums<<EOF'
+            cat "$RUNNER_TEMP/SHA256SUMS"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/SHA256SUMS
+
+  # This job handles release credentials but never checks out or executes repository code.
+  upload-binaries:
+    name: Upload binaries
+    needs:
+      - attest-binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.attest-binaries.outputs.artifact-ids }}
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Upload binaries to the GitHub release
+        working-directory: ${{ runner.temp }}/release-assets
+        env:
+          CHECKSUMS: ${{ needs.attest-binaries.outputs.checksums }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Upload only the archives whose names and digests the signing job attested.
+          sha256sum --check --strict - <<< "$CHECKSUMS"
+          mapfile -t assets < <(awk '{print $2}' <<< "$CHECKSUMS")
+
+          for delay in {1..10}; do
+            if gh release upload "$PUBLISH_TAG" "${assets[@]}" \
+                --clobber --repo "$GITHUB_REPOSITORY"; then
+              exit 0
+            fi
+            sleep "$delay"
+          done
+          gh release upload "$PUBLISH_TAG" "${assets[@]}" \
+            --clobber --repo "$GITHUB_REPOSITORY"
