@@ -76,6 +76,28 @@ assertion_line: 1110
       "struct_name": String("OwnerHidden"),
     },
   ],
+  "./test_crates/non_exhaustive_struct_pub_field_added/": [
+    {
+      "path": List([
+        String("non_exhaustive_struct_pub_field_added"),
+        String("BecomesHidden"),
+      ]),
+      "span_begin_line": Uint64(109),
+      "span_end_line": Uint64(112),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("BecomesHidden"),
+    },
+    {
+      "path": List([
+        String("non_exhaustive_struct_pub_field_added"),
+        String("NewlyHiddenAlias"),
+      ]),
+      "span_begin_line": Uint64(141),
+      "span_end_line": Uint64(147),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("Reexported"),
+    },
+  ],
   "./test_crates/struct_now_doc_hidden/": [
     {
       "path": List([

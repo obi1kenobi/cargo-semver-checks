@@ -40,6 +40,20 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/non_exhaustive_struct_pub_field_added/": [
+    {
+      "name": String("BecomesNonExhaustive"),
+      "path": List([
+        String("non_exhaustive_struct_pub_field_added"),
+        String("BecomesNonExhaustive"),
+      ]),
+      "span_begin_line": Uint64(92),
+      "span_end_line": Uint64(95),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/tuple_struct_to_plain_struct/": [
     {
       "name": String("TupleToNonExhaustivePlainStruct"),

@@ -14,4 +14,16 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/non_exhaustive_struct_pub_field_added/": [
+    {
+      "name": String("BecomesPublic"),
+      "path": List([
+        String("non_exhaustive_struct_pub_field_added"),
+        String("BecomesPublic"),
+      ]),
+      "span_begin_line": Uint64(117),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
 }
