@@ -1,6 +1,5 @@
 ---
 source: src/query.rs
-assertion_line: 1110
 ---
 {
   "./test_crates/function_added/": [
@@ -51,6 +50,42 @@ assertion_line: 1110
       ]),
       "span_begin_line": Uint64(37),
       "span_end_line": Uint64(39),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+    {
+      "method_name": String("reset"),
+      "name": String("MyStruct"),
+      "path": List([
+        String("inherent_method_added"),
+        String("MyStruct"),
+      ]),
+      "span_begin_line": Uint64(60),
+      "span_end_line": Uint64(60),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+    {
+      "method_name": String("get"),
+      "name": String("Reader"),
+      "path": List([
+        String("inherent_method_added"),
+        String("Reader"),
+      ]),
+      "span_begin_line": Uint64(68),
+      "span_end_line": Uint64(70),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+    {
+      "method_name": String("get"),
+      "name": String("Reader"),
+      "path": List([
+        String("inherent_method_added"),
+        String("Reader"),
+      ]),
+      "span_begin_line": Uint64(74),
+      "span_end_line": Uint64(76),
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },

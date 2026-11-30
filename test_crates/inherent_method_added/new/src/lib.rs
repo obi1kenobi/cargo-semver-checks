@@ -46,3 +46,32 @@ impl PrivateStruct {
     pub fn private_struct_method(&self) {}
     pub fn another_private_struct_method(&self) {}
 }
+
+pub trait Reset {
+    fn reset(&mut self);
+}
+
+impl Reset for MyStruct {
+    fn reset(&mut self) {}
+}
+
+impl MyStruct {
+    // Callers can now use `MyStruct::reset` without importing `Reset`.
+    pub fn reset(&mut self) {}
+}
+
+pub struct Reader<T>(pub T);
+
+// Both impls renamed `read` to `get`. Report both removals of `read`
+// and both additions of `get`, each at its own declaration.
+impl Reader<u8> {
+    pub fn get(&self) -> u8 {
+        self.0
+    }
+}
+
+impl Reader<u16> {
+    pub fn get(&self) -> u16 {
+        self.0
+    }
+}
