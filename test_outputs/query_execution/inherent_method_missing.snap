@@ -2,6 +2,34 @@
 source: src/query.rs
 ---
 {
+  "./test_crates/inherent_method_added/": [
+    {
+      "method_name": String("read"),
+      "method_visibility": String("public"),
+      "name": String("Reader"),
+      "path": List([
+        String("inherent_method_added"),
+        String("Reader"),
+      ]),
+      "span_begin_line": Uint64(42),
+      "span_end_line": Uint64(44),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+    {
+      "method_name": String("read"),
+      "method_visibility": String("public"),
+      "name": String("Reader"),
+      "path": List([
+        String("inherent_method_added"),
+        String("Reader"),
+      ]),
+      "span_begin_line": Uint64(48),
+      "span_end_line": Uint64(50),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/inherent_method_const_removed/": [
     {
       "method_name": String("associated_fn_removed"),
