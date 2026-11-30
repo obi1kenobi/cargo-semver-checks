@@ -862,7 +862,8 @@ fn expand_symlinks(
 
         if !processed_any {
             let paths = deferred.iter().map(|(path, _)| path.display()).join(", ");
-            bail!("cannot expand cyclic symlinks: {paths}");
+            config.shell_warn(format_args!("skipping cyclic symlinks: {paths}"))?;
+            break;
         }
         symlinks = deferred;
     }
@@ -1461,34 +1462,132 @@ path = "lib.rs"
     }
 
     #[test]
-    fn cyclic_symlinks_are_rejected() {
-        let temp_dir = TestDir::new("reject-cyclic-symlinks");
+    fn cyclic_symlinks_are_skipped_with_warning() -> anyhow::Result<()> {
+        let temp_dir = TestDir::new("skip-cyclic-symlinks");
         let first = temp_dir.path().join("first");
         let second = temp_dir.path().join("second");
+        let warning_path = temp_dir.path().join("warnings.txt");
 
-        let error = expand_symlinks(
+        let mut config = GlobalConfig::new();
+        config.set_log_level(Some(log::Level::Info));
+        config.set_stderr(Box::new(fs_err::File::create(&warning_path)?));
+        config.set_err_color_choice(false);
+
+        let aliases = expand_symlinks(
             temp_dir.path(),
             vec![
-                (first, PathBuf::from("second")),
-                (second, PathBuf::from("first")),
+                (first.clone(), PathBuf::from("second")),
+                (second.clone(), PathBuf::from("first")),
             ],
-            &mut GlobalConfig::new(),
-        )
-        .expect_err("cyclic symlinks should be rejected");
-        assert!(error.to_string().contains("cannot expand cyclic symlinks"));
+            &mut config,
+        )?;
+        drop(config);
+
+        assert!(aliases.is_empty());
+        assert!(!first.exists());
+        assert!(!second.exists());
+        let warnings = fs_err::read_to_string(warning_path)?;
+        assert!(warnings.contains("skipping cyclic symlinks"));
+        Ok(())
     }
 
     #[test]
-    fn recursive_directory_symlinks_are_rejected() {
-        let temp_dir = TestDir::new("reject-recursive-directory-symlink");
+    fn recursive_directory_symlinks_are_skipped_with_warning() -> anyhow::Result<()> {
+        let temp_dir = TestDir::new("skip-recursive-directory-symlink");
         let root = temp_dir.path().to_owned();
-        let error = expand_symlinks(
+        let recursive = root.join("recursive");
+        let warning_path = temp_dir.path().join("warnings.txt");
+
+        let mut config = GlobalConfig::new();
+        config.set_log_level(Some(log::Level::Info));
+        config.set_stderr(Box::new(fs_err::File::create(&warning_path)?));
+        config.set_err_color_choice(false);
+
+        let aliases = expand_symlinks(
             &root,
-            vec![(root.join("recursive"), PathBuf::from("."))],
-            &mut GlobalConfig::new(),
-        )
-        .expect_err("recursive directory symlinks should be rejected");
-        assert!(error.to_string().contains("cannot expand cyclic symlinks"));
+            vec![(recursive.clone(), PathBuf::from("."))],
+            &mut config,
+        )?;
+        drop(config);
+
+        assert!(aliases.is_empty());
+        assert!(!recursive.exists());
+        let warnings = fs_err::read_to_string(warning_path)?;
+        assert!(warnings.contains("skipping cyclic symlinks"));
+        Ok(())
+    }
+
+    #[test]
+    fn extract_tree_allows_unrelated_cyclic_symlinks() -> anyhow::Result<()> {
+        use gix::objs::{
+            Tree,
+            tree::{Entry, EntryKind},
+        };
+
+        let temp_dir = TestDir::new("extract-unrelated-cyclic-symlinks");
+        let repo = gix::init_bare(temp_dir.path().join("repo"))?;
+        let manifest = r#"[package]
+name = "unrelated-cyclic-symlink"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+"#;
+        let source = "pub struct Example;\n";
+
+        let rust_maint_common = repo.write_object(&Tree {
+            entries: vec![Entry {
+                mode: EntryKind::Link.into(),
+                filename: "maint".into(),
+                oid: repo.write_blob("..")?.detach(),
+            }],
+        })?;
+        let maint = repo.write_object(&Tree {
+            entries: vec![
+                Entry {
+                    mode: EntryKind::Link.into(),
+                    filename: "common".into(),
+                    oid: repo.write_blob("rust-maint-common/common")?.detach(),
+                },
+                Entry {
+                    mode: EntryKind::Tree.into(),
+                    filename: "rust-maint-common".into(),
+                    oid: rust_maint_common.detach(),
+                },
+            ],
+        })?;
+        let tree = repo.write_object(&Tree {
+            entries: [
+                ("Cargo.toml", EntryKind::Blob, repo.write_blob(manifest)?),
+                ("lib.rs", EntryKind::Blob, repo.write_blob(source)?),
+                ("maint", EntryKind::Tree, maint),
+            ]
+            .into_iter()
+            .map(|(filename, kind, id)| Entry {
+                mode: kind.into(),
+                filename: filename.into(),
+                oid: id.detach(),
+            })
+            .collect(),
+        })?;
+        let extracted = temp_dir.path().join("extracted");
+        fs_err::create_dir(&extracted)?;
+
+        let warning_path = temp_dir.path().join("warnings.txt");
+        let mut config = GlobalConfig::new();
+        config.set_log_level(Some(log::Level::Info));
+        config.set_stderr(Box::new(fs_err::File::create(&warning_path)?));
+        config.set_err_color_choice(false);
+        let aliases = extract_tree(tree, &extracted, &mut config)?;
+        drop(config);
+
+        let warnings = fs_err::read_to_string(warning_path)?;
+        assert!(warnings.contains("skipping cyclic symlinks"));
+        let project = super::RustdocFromProjectRoot::new(&extracted, temp_dir.path(), aliases)?;
+        assert!(project.manifests.contains_key("unrelated-cyclic-symlink"));
+        assert_eq!(fs_err::read_to_string(extracted.join("lib.rs"))?, source);
+        Ok(())
     }
 
     // Guard against materializing files from paths outside the extracted tree.
