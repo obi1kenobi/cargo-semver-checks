@@ -67,6 +67,9 @@ jobs:
   # Package verification compiles the crate, so keep it outside this credentialed job.
   publish:
     name: Publish to crates.io
+    # crates.io sees the top-level workflow in both the publish and attestation jobs.
+    # Require this environment in its Trusted Publishing registrations to identify the publisher.
+    environment: crates-io-publish
     needs:
       - verify-package
     runs-on: ubuntu-latest
