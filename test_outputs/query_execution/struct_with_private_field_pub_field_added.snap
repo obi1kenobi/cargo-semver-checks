@@ -1,0 +1,119 @@
+---
+source: src/query.rs
+---
+{
+  "./test_crates/constructible_struct_adds_field/": [
+    {
+      "field_name": String("new_field"),
+      "path": List([
+        String("constructible_struct_adds_field"),
+        String("PlainStructWithPrivateField"),
+      ]),
+      "span_begin_line": Uint64(33),
+      "span_end_line": Uint64(33),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("2"),
+      "path": List([
+        String("constructible_struct_adds_field"),
+        String("TupleStructWithPrivateField"),
+      ]),
+      "span_begin_line": Uint64(37),
+      "span_end_line": Uint64(37),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("tuple"),
+    },
+  ],
+  "./test_crates/struct_with_private_field_pub_field_added/": [
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("PlainStruct"),
+      ]),
+      "span_begin_line": Uint64(8),
+      "span_end_line": Uint64(8),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("2"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("TupleStruct"),
+      ]),
+      "span_begin_line": Uint64(19),
+      "span_end_line": Uint64(19),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("tuple"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("OnlyPrivate"),
+      ]),
+      "span_begin_line": Uint64(24),
+      "span_end_line": Uint64(24),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("WithCrateVisibleField"),
+      ]),
+      "span_begin_line": Uint64(32),
+      "span_end_line": Uint64(32),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("PrivateBecomesPubAndAddsField"),
+      ]),
+      "span_begin_line": Uint64(41),
+      "span_end_line": Uint64(41),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("LosesPrivateFieldAndAddsPub"),
+      ]),
+      "span_begin_line": Uint64(49),
+      "span_end_line": Uint64(49),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("BecomesNonExhaustive"),
+      ]),
+      "span_begin_line": Uint64(60),
+      "span_end_line": Uint64(60),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("Reexported"),
+      ]),
+      "span_begin_line": Uint64(151),
+      "span_end_line": Uint64(151),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+  ],
+}

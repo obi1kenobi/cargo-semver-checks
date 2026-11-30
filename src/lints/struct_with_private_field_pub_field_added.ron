@@ -1,0 +1,82 @@
+SemverQuery(
+    id: "struct_with_private_field_pub_field_added",
+    human_readable_name: "exhaustive pub struct with a private field added a pub field",
+    description: "An exhaustive pub struct that already had a private field added a new pub field.",
+    required_update: Minor,
+    lint_level: Allow,
+    reference_link: Some("https://doc.rust-lang.org/reference/expressions/struct-expr.html"),
+    query: r#"
+    {
+        CrateDiff {
+            current {
+                item {
+                    ... on Struct {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        struct_type @output @tag
+
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        field {
+                            field_name: name @output @tag
+                            visibility_limit @filter(op: "=", value: ["$public"])
+                            public_api_eligible @filter(op: "=", value: ["$true"])
+
+                            span_: span @optional {
+                                filename @output
+                                begin_line @output
+                                end_line @output
+                            }
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on Struct {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        # A struct that changed kind, such as a tuple struct becoming a plain struct,
+                        # didn't gain fields in the sense this lint cares about.
+                        struct_type @filter(op: "=", value: ["%struct_type"])
+
+                        # The baseline struct being exhaustive (not `#[non_exhaustive]`) and having
+                        # a non-pub field is what makes this change minor: downstream crates
+                        # already could not construct it with a literal.
+                        # It doesn't matter whether those conditions still hold afterward.
+                        #
+                        # If the baseline struct was `#[non_exhaustive]`, the
+                        # `non_exhaustive_struct_pub_field_added` lint covers the field addition
+                        # instead, including when that struct also has a private field.
+                        attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
+
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        # At least one non-pub field existed in the baseline.
+                        field @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
+                            visibility_limit @filter(op: "!=", value: ["$public"])
+                        }
+
+                        # No field with this name existed, regardless of its visibility.
+                        # An existing non-pub field becoming pub is not a field addition.
+                        field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            name @filter(op: "=", value: ["%field_name"])
+                        }
+                    }
+                }
+            }
+        }
+    }"#,
+    arguments: {
+        "public": "public",
+        "non_exhaustive": "#[non_exhaustive]",
+        "true": true,
+        "zero": 0,
+    },
+    error_message: "A pub struct that already had a private field gained a new pub field. This is not a major breaking change since downstream uses already could not construct the struct with a literal.",
+    per_result_error_template: Some(r#"{{join "::" path}}.{{field_name}} in file {{span_filename}}:{{span_begin_line}}"#),
+)

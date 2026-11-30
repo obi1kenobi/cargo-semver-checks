@@ -130,4 +130,18 @@ source: src/query.rs
       "struct_type": String("plain"),
     },
   ],
+  "./test_crates/struct_with_private_field_pub_field_added/": [
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("Exhaustive"),
+      ]),
+      "span_begin_line": Uint64(90),
+      "span_end_line": Uint64(90),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("Exhaustive"),
+      "struct_type": String("plain"),
+    },
+  ],
 }

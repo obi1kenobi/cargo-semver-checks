@@ -1,6 +1,5 @@
 ---
 source: src/query.rs
-assertion_line: 1110
 ---
 {
   "./test_crates/inherent_associated_pub_const_missing/": [
@@ -121,6 +120,28 @@ assertion_line: 1110
       "span_end_line": Uint64(20),
       "span_filename": String("src/lib.rs"),
       "struct_name": String("BothBecomeHidden"),
+    },
+  ],
+  "./test_crates/struct_with_private_field_pub_field_added/": [
+    {
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("BecomesHidden"),
+      ]),
+      "span_begin_line": Uint64(120),
+      "span_end_line": Uint64(124),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("BecomesHidden"),
+    },
+    {
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("NewlyHiddenAlias"),
+      ]),
+      "span_begin_line": Uint64(144),
+      "span_end_line": Uint64(152),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("Reexported"),
     },
   ],
   "./test_crates/type_hidden_from_public_api/": [
