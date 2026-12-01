@@ -47,6 +47,11 @@ SemverQuery(
                         }
 
                         inherent_impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            # A private self type makes even its `pub` constants inaccessible downstream.
+                            # Use the privacy flag directly so `#[doc(hidden)]` impls can still preserve access
+                            # when `public_api_eligible` excludes them.
+                            inherent_with_private_self_type @filter(op: "!=", value: ["$true"])
+
                             associated_constant {
                                 name @filter(op: "=", value: ["%associated_constant"])
 
