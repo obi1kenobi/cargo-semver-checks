@@ -358,8 +358,8 @@ impl LosesParameter {
     pub fn reorder<const N: usize, T>(&self) {}
 }
 
-// The new method requires a nondefault const argument. A receiver of type
-// `GainsParameter` loses the method with either argument order.
+// A caller with `x: &GainsParameter` loses `x.reorder::<u8, 1>()` with either argument order.
+// The lints report a reorder because the method on the new `GainsParameter<1>` swaps the arguments.
 pub struct GainsParameter<const N: usize = 0>;
 impl GainsParameter<1> {
     pub fn reorder<const N: usize, T>(&self) {}
@@ -421,3 +421,66 @@ impl LosesParameter {
 impl GainsParameter<1> {
     pub fn read<T, const N: usize, U, const M: usize>(&self) {}
 }
+
+pub struct Pair<A, B = u16>(A, B);
+
+pub fn make_pair() -> Pair<u8, u16> {
+    Pair(0, 0)
+}
+
+// A caller can obtain a `Pair` from `make_pair()` without naming its type arguments.
+// Calling `reorder::<u8, 1>()` on that value breaks, while `unchanged::<u8, 1>()` still works.
+impl<A, B> Pair<A, B> {
+    pub fn reorder<const N: usize, T>(&self) {}
+    pub fn unchanged<T, const N: usize>(&self) {}
+    pub fn encode<const N: usize, T>(&self) {}
+}
+
+// On a value from `make_pair()`, both `encode::<u8, 1>()` and `decode::<u8, 1>()`
+// need their arguments swapped. The lints report `decode` even though its current impl
+// requires `LowerHex` on the first type argument. The same bound on the baseline `encode` impl
+// keeps it out of the comparison because other legal arguments, such as `bool`, do not satisfy it.
+// TODO: Report the `encode` reorder once we can match restricted impls across releases.
+impl<A: core::fmt::LowerHex, B> Pair<A, B> {
+    pub fn decode<const N: usize, T>(&self) {}
+}
+
+pub trait Decode<Input> {
+    fn decode<const N: usize, T>();
+}
+
+// `type G = GainsParameter;` now selects `GainsParameter<0>`. With `Decode` in scope,
+// callers can replace `G::decode::<u8, 1>()` with `G::decode::<1, u8>()`.
+// Rustdoc also lists this impl on `LosesParameter`, which loses `decode` with either argument order.
+// TODO: Stop reporting a reorder on `LosesParameter` once the query can tell where
+// the function is callable. Keep reporting the reorder on `GainsParameter`.
+impl<const M: usize> Decode<LosesParameter> for GainsParameter<M> {
+    fn decode<const N: usize, T>() {}
+}
+
+// The reorder report cites both impls, although this one supplies `decode` only on
+// the new `GainsParameter<1>`. Only the impl above supplies `GainsParameter::<0>::decode`.
+impl Decode<()> for GainsParameter<1> {
+    fn decode<const N: usize, T>() {}
+}
+
+#[derive(Clone, Copy)]
+pub struct BlanketFallback;
+
+pub trait BlanketReordered {
+    fn blanket_reorder<const N: usize, T>() {}
+}
+
+// `BlanketFallback` implements `Copy`, so with `BlanketReordered` in scope,
+// callers can replace `BlanketFallback::blanket_reorder::<u8, 1>()`
+// with `BlanketFallback::blanket_reorder::<1, u8>()`.
+impl<X: Copy> BlanketReordered for X {}
+
+pub trait Inspect {
+    fn inspect<const N: usize, T>(&self) {}
+}
+
+// With `Inspect` in scope, `x.inspect::<u8, 1>()` must become `x.inspect::<1, u8>()`
+// for both `x: &LosesParameter` and `x: &GainsParameter`.
+// Report both reorders even though the method now comes from a blanket impl.
+impl<T> Inspect for T {}

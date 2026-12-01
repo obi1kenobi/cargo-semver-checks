@@ -331,6 +331,33 @@ source: src/query.rs
     },
     {
       "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(365),
+      ]),
+      "current_span_end_line": List([
+        Uint64(365),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("reorder"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("GainsParameter"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(371),
+      "span_end_line": Uint64(371),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
         String("M"),
         String("N"),
       ]),
@@ -357,6 +384,199 @@ source: src/query.rs
       "required_type_count": Uint64(1),
       "span_begin_line": Uint64(378),
       "span_end_line": Uint64(378),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(434),
+      ]),
+      "current_span_end_line": List([
+        Uint64(434),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("reorder"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("Pair"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(443),
+      "span_end_line": Uint64(443),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(445),
+      ]),
+      "current_span_end_line": List([
+        Uint64(445),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("decode"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("Pair"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(445),
+      "span_end_line": Uint64(445),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(458),
+        Uint64(464),
+      ]),
+      "current_span_end_line": List([
+        Uint64(458),
+        Uint64(464),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("decode"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("GainsParameter"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(461),
+      "span_end_line": Uint64(461),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(480),
+      ]),
+      "current_span_end_line": List([
+        Uint64(480),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("inspect"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("GainsParameter"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(462),
+      "span_end_line": Uint64(462),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(458),
+      ]),
+      "current_span_end_line": List([
+        Uint64(458),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("decode"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("LosesParameter"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(466),
+      "span_end_line": Uint64(466),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(480),
+      ]),
+      "current_span_end_line": List([
+        Uint64(480),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("inspect"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("LosesParameter"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(467),
+      "span_end_line": Uint64(467),
+      "span_filename": String("src/lib.rs"),
+      "type_name": String("T"),
+    },
+    {
+      "const_name": List([
+        String("N"),
+      ]),
+      "current_span_begin_line": List([
+        Uint64(471),
+      ]),
+      "current_span_end_line": List([
+        Uint64(471),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("blanket_reorder"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("method_generic_disjoint_impls"),
+        String("BlanketFallback"),
+      ]),
+      "position": Uint64(1),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(486),
+      "span_end_line": Uint64(486),
       "span_filename": String("src/lib.rs"),
       "type_name": String("T"),
     },
