@@ -2,6 +2,20 @@
 source: src/query.rs
 ---
 {
+  "./test_crates/associated_items_hidden_from_public_api/": [
+    {
+      "associated_constant": String("LIMIT"),
+      "name": String("Reader"),
+      "path": List([
+        String("associated_items_hidden_from_public_api"),
+        String("Reader"),
+      ]),
+      "span_begin_line": Uint64(37),
+      "span_end_line": Uint64(37),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/inherent_associated_pub_const_added/": [
     {
       "associated_constant": String("BYTES"),
