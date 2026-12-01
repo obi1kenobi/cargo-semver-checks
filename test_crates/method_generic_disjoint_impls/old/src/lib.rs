@@ -432,3 +432,56 @@ impl LosesParameter<u16> {
 impl GainsParameter {
     pub fn read<T, const N: usize>(&self) {}
 }
+
+pub struct Pair<A>(A);
+
+pub fn make_pair() -> Pair<u8> {
+    Pair(0)
+}
+
+impl<A> Pair<A> {
+    pub fn reorder<T, const N: usize>(&self) {}
+    pub fn unchanged<T, const N: usize>(&self) {}
+    pub fn decode<T, const N: usize>(&self) {}
+}
+
+impl<A: core::fmt::LowerHex> Pair<A> {
+    pub fn encode<T, const N: usize>(&self) {}
+}
+
+pub trait Decode<Input> {
+    fn decode<const N: usize, T>();
+}
+
+impl Decode<LosesParameter> for GainsParameter {
+    fn decode<const N: usize, T>() {}
+}
+
+impl GainsParameter {
+    pub fn decode<T, const N: usize>() {}
+    pub fn inspect<T, const N: usize>(&self) {}
+}
+
+impl<A> LosesParameter<A> {
+    pub fn decode<T, const N: usize>() {}
+    pub fn inspect<T, const N: usize>(&self) {}
+}
+
+pub trait Inspect {
+    fn inspect<const N: usize, T>(&self) {}
+}
+
+impl<T> Inspect for T {}
+
+#[derive(Clone, Copy)]
+pub struct BlanketFallback;
+
+pub trait BlanketReordered {
+    fn blanket_reorder<const N: usize, T>() {}
+}
+
+impl<X: Copy> BlanketReordered for X {}
+
+impl BlanketFallback {
+    pub fn blanket_reorder<T, const N: usize>() {}
+}

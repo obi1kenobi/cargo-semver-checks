@@ -18,14 +18,14 @@ SemverQuery(
                             public_api @filter(op: "=", value: ["$true"])
                         }
 
-                        # A method removed from `Reader<u8>` and a different method on `Reader<u16>`
-                        # can look like one method whose type and const parameters exchanged positions.
-                        # TODO: Include generic owners once we can match impl targets across releases.
-                        generic_parameter @fold
-                                          @transform(op: "count")
-                                          @filter(op: "=", value: ["$zero"])
-
                         inherent_impl {
+                            # A method removed from `Reader<u8>` and a different method on `Reader<u16>`
+                            # can look like one method whose type and const parameters exchanged positions.
+                            # Consider only baseline impls that apply to all instantiations of the owner
+                            # in order to avoid this problem.
+                            # TODO: Match restricted impl targets across releases.
+                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
+
                             method {
                                 method_visibility: visibility_limit @filter(op: "=", value: ["$public"]) @output
                                 method_name: name @output @tag
@@ -70,7 +70,7 @@ SemverQuery(
                 }
             }
             current {
-                # Several traits may provide the new parameter order. Report the old position
+                # Several impls may provide the new parameter order. Report the old position
                 # once and point to each matching declaration.
                 item @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
                     ... on ImplOwner {
@@ -82,13 +82,23 @@ SemverQuery(
                             public_api @filter(op: "=", value: ["$true"])
                         }
 
-                        # A type that gains a generic parameter can gain a same-named method
-                        # that applies only to a new instantiation.
-                        generic_parameter @fold
-                                          @transform(op: "count")
-                                          @filter(op: "=", value: ["$zero"])
-
-                        # A trait may provide the function after its inherent declaration is removed.
+                        # Suppose `struct Reader<T: Copy>` has an inherent method `read<U, const N: usize>`
+                        # for every `T: Copy`. If only `Reader<u8>` keeps `read`, now with the const parameter first,
+                        # callers on `Reader<u8>` must swap the method's generic arguments.
+                        # Requiring the current impl to apply to every `Reader` would miss that reorder.
+                        #
+                        # Alternatively, dropping the `Copy` bound makes `Reader<String>` legal for the first time.
+                        # If only a new `Reader<String>` has `read` with the new argument order,
+                        # every previously legal `Reader` has lost `read`. We accept reporting that removal
+                        # as a reorder so we can catch changes like the one on `Reader<u8>`.
+                        #
+                        # Use `impl` because an in-scope trait can supply the function
+                        # after its inherent declaration is removed.
+                        # Rustdoc can list `impl<T> Decode<Input> for Reader<T>` under both `Reader` and `Input`.
+                        # If `Input` loses its inherent `decode`, the lint may cite that impl as its replacement
+                        # even though it supplies `Reader::<u8>::decode`.
+                        # TODO: Check that the trait function is callable through the type at this path.
+                        #
                         # TODO: Distinguish a trait implemented for `Owner` from one implemented
                         # for `&Owner`. Only the former supplies the associated function on `Owner`.
                         impl {
@@ -146,9 +156,13 @@ SemverQuery(
                             }
                         }
 
-                        # A public inherent function shadows every trait function with the same name
-                        # in `Owner::method()`, even when the inherent function is doc-hidden.
-                        # An inherent candidate has zero implemented traits, a trait candidate one.
+                        # The following checks look for another method that could take precedence
+                        # or accept the old argument kind. Since these checks do not compare impl targets,
+                        # a method on `Reader<u16>` alone can suppress a real reorder on `Reader<u8>`.
+                        #
+                        # A public inherent function takes precedence over a same-named trait function
+                        # in `Owner::method()` when both apply, even if the inherent function is doc-hidden.
+                        # An inherent candidate has zero implemented traits. A trait candidate has one.
                         inherent_impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             implemented_trait @fold
                                               @transform(op: "count")
@@ -198,8 +212,8 @@ SemverQuery(
                         # cannot inspect its parameters. Skip the reorder report for `A::read`
                         # because the old call may still work through `B::read`.
                         #
-                        # If the current `read` is inherent, it takes precedence over `B::read`,
-                        # so the default cannot preserve the old call and the reorder still reports.
+                        # On its impl target, an inherent `read` takes precedence over `B::read`.
+                        # The default cannot preserve the old call there, so keep the inherent candidate.
                         impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
 
