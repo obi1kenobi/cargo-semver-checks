@@ -190,6 +190,31 @@ SemverQuery(
                                 }
                             }
                         }
+
+                        # Suppose `Owner` implements traits `A` and `B` and loses its inherent `read`.
+                        # `A::read` takes a const first, but a caller who already had only `B` in scope
+                        # might still be able to call `Owner::read::<u8, 1>()` through the default `B::read`.
+                        #
+                        # If rustdoc lists `B::read` by name alone, the preceding `method` check
+                        # cannot inspect its parameters. Skip the reorder report for `A::read`
+                        # because the old call may still work through `B::read`.
+                        #
+                        # If the current `read` is inherent, it takes precedence over `B::read`,
+                        # so the default cannot preserve the old call and the reorder still reports.
+                        impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            # If rustdoc shows that the trait is private, this fold counts zero.
+                            # The positive-count filter keeps that zero from matching an inherent candidate.
+                            implemented_trait @fold
+                                              @transform(op: "count")
+                                              @filter(op: ">", value: ["$zero"])
+                                              @filter(op: "=", value: ["%candidate_trait_count"]) {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
                     }
                 }
             }

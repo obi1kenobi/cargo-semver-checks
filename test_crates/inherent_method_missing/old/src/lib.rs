@@ -24,6 +24,11 @@ impl MyIter {
     pub fn next(&mut self) -> Option<<Self as Iterator>::Item> {
         <Self as Iterator>::next(self)
     }
+
+    // After removal, Iterator's default preserves `iter.count()` and `MyIter::count(iter)`.
+    pub fn count(self) -> usize {
+        Iterator::count(self)
+    }
 }
 
 impl Iterator for MyIter {
@@ -42,6 +47,11 @@ impl SecretlyIter {
     // This method is getting removed.
     pub fn next(&mut self) -> Option<<Self as Iterator>::Item> {
         <Self as Iterator>::next(self)
+    }
+
+    // Report removal because `iter.count()` now relies on a doc-hidden impl.
+    pub fn count(self) -> usize {
+        Iterator::count(self)
     }
 }
 

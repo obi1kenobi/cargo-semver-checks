@@ -82,3 +82,25 @@ impl Lookup {
     #[allow(non_upper_case_globals)]
     const private_const: u8 = 0;
 }
+
+pub struct CountingIterator;
+
+impl Iterator for CountingIterator {
+    type Item = ();
+
+    fn next(&mut self) -> Option<()> {
+        None
+    }
+}
+
+impl CountingIterator {
+    // The prelude keeps `Iterator` in scope, so `iter.count()` still calls its default.
+    pub fn count(iter: Self) -> usize {
+        Iterator::count(iter)
+    }
+
+    // `iter.count_items()` breaks because `Iterator` supplies no such method.
+    pub fn count_items(iter: Self) -> usize {
+        Iterator::count(iter)
+    }
+}

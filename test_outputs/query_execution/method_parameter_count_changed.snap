@@ -377,4 +377,36 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/unresolved_trait_defaults/": [
+    {
+      "current_parameter_count": List([
+        Uint64(0),
+      ]),
+      "found_receiver": List([
+        Uint64(1),
+      ]),
+      "has_receiver": Uint64(1),
+      "method_name": String("read"),
+      "method_visibility": String("public"),
+      "name": String("InherentWins"),
+      "non_matching_span_begin_line": List([
+        Uint64(31),
+      ]),
+      "non_matching_span_end_line": List([
+        Uint64(31),
+      ]),
+      "non_matching_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "old_parameter_count": Uint64(1),
+      "path": List([
+        String("unresolved_trait_defaults"),
+        String("InherentWins"),
+      ]),
+      "span_begin_line": Uint64(34),
+      "span_end_line": Uint64(34),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
 }

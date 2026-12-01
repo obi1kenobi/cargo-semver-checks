@@ -110,6 +110,34 @@ SemverQuery(
                                 c_variadic @filter(op: "!=", value: ["$true"])
                             }
                         }
+
+                        # Suppose `Owner` implements traits `A` and `B`.
+                        # It loses its fixed-arity inherent `read`, and `A::read` is variadic.
+                        # A caller who already had only `B` in scope might still get
+                        # a fixed-arity function pointer from the default `B::read`.
+                        #
+                        #     let _: unsafe extern "C" fn(i32) = Owner::read;
+                        #
+                        # If rustdoc lists `B::read` by name alone, the preceding method check
+                        # cannot inspect its signature. Skip the report for `A::read`
+                        # because the assignment may still work through `B::read`.
+                        #
+                        # An inherent variadic `read` takes precedence even with `B` in scope.
+                        # The assignment then fails and the change still reports.
+                        impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            # If rustdoc shows that the trait is private, this fold counts zero.
+                            # The positive-count filter keeps that zero from matching an inherent candidate.
+                            implemented_trait @fold
+                                              @transform(op: "count")
+                                              @filter(op: ">", value: ["$zero"])
+                                              @filter(op: "=", value: ["%candidate_trait_count"]) {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
                     }
                 }
             }

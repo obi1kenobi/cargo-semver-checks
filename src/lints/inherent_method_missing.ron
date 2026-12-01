@@ -68,6 +68,20 @@ SemverQuery(
                                 name @filter(op: "=", value: ["%method_name"])
                             }
                         }
+
+                        # The `method` edge above misses defaults that rustdoc lists by name alone.
+                        # For example, removing an inherent `count` can leave `iter.count()` callable
+                        # through `Iterator::count`. Check the names before reporting a removal.
+                        impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            public_api_eligible @filter(op: "=", value: ["$true"])
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            implemented_trait {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -1,0 +1,12 @@
+[package]
+publish = false
+name = "unresolved_trait_defaults"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# `Defaults` supplies the old signatures, including a C-variadic function.
+# It lives in a dependency so rustdoc lists its inherited methods by name
+# and omits their signatures from this fixture's JSON.
+# Rustdoc includes the different signatures from the local trait `Other`.
+default_methods = { path = "../default_methods" }

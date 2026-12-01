@@ -72,7 +72,7 @@ SemverQuery(
                         # an inherently-implemented method to a trait is not necessarily
                         # a breaking change, so we don't want to report it.
                         #
-                        # TODO: Exclude `core::ops::Drop::drop` from both `impl` folds below.
+                        # TODO: Exclude `core::ops::Drop::drop` from the method checks below.
                         # Rust forbids explicit destructor calls. Counting `Drop::drop` can hide
                         # a parameter count change to an inherent `drop` or make its removal look like one.
                         impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
@@ -93,6 +93,24 @@ SemverQuery(
                             # which the adapter omits from importable paths. Even without a named public API path,
                             # a method on that trait could still accept the old number of arguments.
                             implemented_trait @optional {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
+
+                        # Suppose `Owner` implements traits `A` and `B`.
+                        # It loses its inherent `read(&self, n: u8)`.
+                        # `A::read` takes only `&self`. A caller who already had only `B` in scope
+                        # might still call `Owner::read(&owner, 1)` through the default `B::read`.
+                        #
+                        # If rustdoc lists `B::read` by name alone,
+                        # the preceding method check cannot tell whether it has a receiver
+                        # or count its other parameters.
+                        impl @fold @transform(op: "count") @tag(name: "unresolved_default_count") {
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            implemented_trait {
                                 trait @optional {
                                     visibility_limit @filter(op: "=", value: ["$public"])
                                 }
@@ -124,12 +142,20 @@ SemverQuery(
                                 }
                             }
 
-                            # Either the trait is defined in another crate (where we assume it's public API),
-                            # or it has a public API path in this crate.
-                            implemented_trait @fold
-                                              @transform(op: "count")
-                                              @filter(op: "=", value: ["$zero"]) {
-                                trait {
+                            # The zero count excludes local traits with no public API path.
+                            # If `B::read` was counted, `%unresolved_default_count` is positive
+                            # and cannot match that zero. Skip the report for `A::read`
+                            # because `B::read` may still accept the old arguments.
+                            #
+                            # An inherent `read` takes precedence even with `B` in scope.
+                            # With only `&self`, it breaks `Owner::read(&owner, 1)`.
+                            # The impl has no `implemented_trait` edge,
+                            # so `@optional` skips the trait filters.
+                            implemented_trait @optional {
+                                trait @fold
+                                      @transform(op: "count")
+                                      @filter(op: "=", value: ["$zero"])
+                                      @filter(op: "=", value: ["%unresolved_default_count"]) {
                                     crate_id @filter(op: "=", value: ["%owner_crate_id"])
                                     importable_path @fold
                                                     @transform(op: "count")

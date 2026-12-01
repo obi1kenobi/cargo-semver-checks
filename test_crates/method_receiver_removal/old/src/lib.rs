@@ -52,3 +52,23 @@ impl Lookup {
     pub fn public_const(&self) {}
     pub fn private_const(&self) {}
 }
+
+pub struct CountingIterator;
+
+impl Iterator for CountingIterator {
+    type Item = ();
+
+    fn next(&mut self) -> Option<()> {
+        None
+    }
+}
+
+impl CountingIterator {
+    pub fn count(self) -> usize {
+        Iterator::count(self)
+    }
+
+    pub fn count_items(self) -> usize {
+        Iterator::count(self)
+    }
+}

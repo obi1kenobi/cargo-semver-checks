@@ -82,6 +82,23 @@ SemverQuery(
                             }
                         }
 
+                        # Suppose `Owner` implements traits `A` and `B`.
+                        # It loses its unsafe inherent `write`, and `A::write` is safe.
+                        # A caller who already had only `B` in scope might still need
+                        # `unsafe { Owner::write() }` for the default `B::write`.
+                        #
+                        # If rustdoc lists `B::write` by name alone,
+                        # the preceding method check cannot tell whether it is unsafe.
+                        impl @fold @transform(op: "count") @tag(name: "unresolved_default_count") {
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            implemented_trait {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
+
                         # To distinguish this change from removal, require an accessible safe method
                         # with the same name and report where it is declared.
                         impl @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
@@ -98,12 +115,20 @@ SemverQuery(
                                 }
                             }
 
-                            # Either the trait is defined in another crate (where we assume it's public API),
-                            # or it has a public API path in this crate.
-                            implemented_trait @fold
-                                              @transform(op: "count")
-                                              @filter(op: "=", value: ["$zero"]) {
-                                trait {
+                            # The zero count excludes local traits with no public API path.
+                            # If `B::write` was counted, `%unresolved_default_count` is positive
+                            # and cannot match that zero. Skip the report for `A::write`
+                            # because the old call through `B::write` may still require `unsafe`.
+                            #
+                            # A safe inherent `write` takes precedence even with `B` in scope.
+                            # The old `unsafe` block can then trigger `unused_unsafe`.
+                            # The impl has no `implemented_trait` edge,
+                            # so `@optional` skips the trait filters.
+                            implemented_trait @optional {
+                                trait @fold
+                                      @transform(op: "count")
+                                      @filter(op: "=", value: ["$zero"])
+                                      @filter(op: "=", value: ["%unresolved_default_count"]) {
                                     crate_id @filter(op: "=", value: ["%owner_crate_id"])
                                     importable_path @fold
                                                     @transform(op: "count")

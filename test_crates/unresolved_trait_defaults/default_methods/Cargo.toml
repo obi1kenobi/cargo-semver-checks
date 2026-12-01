@@ -1,0 +1,5 @@
+[package]
+publish = false
+name = "default_methods"
+version = "0.1.0"
+edition = "2024"
