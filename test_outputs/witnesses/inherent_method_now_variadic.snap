@@ -171,3 +171,12 @@ let _: unsafe extern "C" fn(
     _
 ) -> _ = method_variadic_trait_visibility::PublicReplacement::private_fixed;
 """
+
+[["./test_crates/unresolved_trait_defaults/"]]
+filename = "src/lib.rs"
+begin_line = 33
+hint = """
+let _: unsafe extern "C" fn(
+    _
+) -> _ = unresolved_trait_defaults::InherentWins::fixed;
+"""

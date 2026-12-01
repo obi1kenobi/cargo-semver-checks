@@ -390,4 +390,33 @@ source: src/query.rs
       ]),
     },
   ],
+  "./test_crates/unresolved_trait_defaults/": [
+    {
+      "const_name": String("N"),
+      "current_span_begin_line": List([
+        Uint64(31),
+      ]),
+      "current_span_end_line": List([
+        Uint64(31),
+      ]),
+      "current_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "method_name": String("read"),
+      "method_visibility": String("public"),
+      "path": List([
+        String("unresolved_trait_defaults"),
+        String("InherentWins"),
+      ]),
+      "position": Uint64(2),
+      "required_const_count": Uint64(1),
+      "required_type_count": Uint64(1),
+      "span_begin_line": Uint64(34),
+      "span_end_line": Uint64(34),
+      "span_filename": String("src/lib.rs"),
+      "type_name": List([
+        String("T"),
+      ]),
+    },
+  ],
 }

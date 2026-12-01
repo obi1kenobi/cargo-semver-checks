@@ -96,6 +96,25 @@ SemverQuery(
                             }
                         }
 
+                        # Suppose `Counter` implements `Iterator` and changes `count(self)`
+                        # to the inherent associated function `count(iter: Self)`.
+                        # Dot lookup skips the receiverless inherent function.
+                        # With `Iterator` in scope through the prelude, `iter.count()`
+                        # still calls its default.
+                        #
+                        # If rustdoc lists `Iterator::count` by name alone,
+                        # the preceding method check cannot see its receiver.
+                        # A same-named default might still take a receiver, so skip the report.
+                        impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            implemented_trait {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
+
                         # A public inherent constant shadows a same-named trait function in
                         # `Owner::method`, even if the constant is doc-hidden.
                         inherent_impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {

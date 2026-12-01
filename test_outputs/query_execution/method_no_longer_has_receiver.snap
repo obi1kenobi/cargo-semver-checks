@@ -187,6 +187,31 @@ source: src/query.rs
       "span_end_line": Uint64(53),
       "span_filename": String("src/lib.rs"),
     },
+    {
+      "baseline_receiver_by_mut_reference": Boolean(false),
+      "baseline_receiver_by_reference": Boolean(false),
+      "baseline_receiver_by_value": Boolean(true),
+      "baseline_receiver_kind": String("Self"),
+      "method_name": String("count_items"),
+      "name": String("CountingIterator"),
+      "non_matching_span_begin_line": List([
+        Uint64(103),
+      ]),
+      "non_matching_span_end_line": List([
+        Uint64(105),
+      ]),
+      "non_matching_span_filename": List([
+        String("src/lib.rs"),
+      ]),
+      "owner_type": String("Struct"),
+      "path": List([
+        String("method_receiver_removal"),
+        String("CountingIterator"),
+      ]),
+      "span_begin_line": Uint64(71),
+      "span_end_line": Uint64(73),
+      "span_filename": String("src/lib.rs"),
+    },
   ],
   "./test_crates/parameter_count_changed/": [
     {

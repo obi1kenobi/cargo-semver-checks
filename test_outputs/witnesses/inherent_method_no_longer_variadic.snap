@@ -214,3 +214,13 @@ let _: unsafe extern "C" fn(
     ...
 ) -> _ = method_variadic_trait_visibility::PreludeTraits::as_ref;
 """
+
+[["./test_crates/unresolved_trait_defaults/"]]
+filename = "src/lib.rs"
+begin_line = 34
+hint = """
+let _: unsafe extern "C" fn(
+    _,
+    ...
+) -> _ = unresolved_trait_defaults::InherentWins::variadic;
+"""

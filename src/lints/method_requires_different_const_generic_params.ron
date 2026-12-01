@@ -102,6 +102,23 @@ SemverQuery(
                             }
                         }
 
+                        # Suppose `Owner` implements traits `A` and `B`.
+                        # It loses its inherent `read`, and `A::read` takes two const parameters.
+                        # A caller who already had only `B` in scope
+                        # might still call `Owner::read::<1>()` through the default `B::read`.
+                        #
+                        # If rustdoc lists `B::read` by name alone, the preceding method check
+                        # cannot count its const parameters.
+                        impl @fold @transform(op: "count") @tag(name: "unresolved_default_count") {
+                            unresolved_provided_method_names @filter(op: "contains", value: ["%method_name"])
+
+                            implemented_trait {
+                                trait @optional {
+                                    visibility_limit @filter(op: "=", value: ["$public"])
+                                }
+                            }
+                        }
+
                         # To distinguish this change from removal, require an accessible same-named method
                         # with a different number of const parameters and report where it is declared.
                         impl @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
@@ -124,12 +141,20 @@ SemverQuery(
                                 }
                             }
 
-                            # Either the trait is defined in another crate (where we assume it's public API),
-                            # or it has a public API path in this crate.
-                            implemented_trait @fold
-                                              @transform(op: "count")
-                                              @filter(op: "=", value: ["$zero"]) {
-                                trait {
+                            # The zero count excludes local traits with no public API path.
+                            # If `B::read` was counted, `%unresolved_default_count` is positive
+                            # and cannot match that zero. Skip the report for `A::read`
+                            # because `B::read` may still accept one const argument.
+                            #
+                            # An inherent `read` takes precedence even with `B` in scope.
+                            # With two const parameters, it breaks `Owner::read::<1>()`.
+                            # The impl has no `implemented_trait` edge,
+                            # so `@optional` skips the trait filters.
+                            implemented_trait @optional {
+                                trait @fold
+                                      @transform(op: "count")
+                                      @filter(op: "=", value: ["$zero"])
+                                      @filter(op: "=", value: ["%unresolved_default_count"]) {
                                     crate_id @filter(op: "=", value: ["%owner_crate_id"])
                                     importable_path @fold
                                                     @transform(op: "count")

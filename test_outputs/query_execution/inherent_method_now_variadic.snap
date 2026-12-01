@@ -248,4 +248,19 @@ source: src/query.rs
       "span_filename": String("src/lib.rs"),
     },
   ],
+  "./test_crates/unresolved_trait_defaults/": [
+    {
+      "abi_raw_name": String("C"),
+      "method_name": String("fixed"),
+      "parameter_names": List([
+        String("_"),
+      ]),
+      "path": List([
+        String("unresolved_trait_defaults"),
+        String("InherentWins"),
+      ]),
+      "span_begin_line": Uint64(33),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
 }
