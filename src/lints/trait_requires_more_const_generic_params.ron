@@ -10,7 +10,7 @@ SemverQuery(
         CrateDiff {
             baseline {
                 item {
-                    ... on ImplOwner {
+                    ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
 
@@ -33,7 +33,7 @@ SemverQuery(
             }
             current {
                 item {
-                    ... on ImplOwner {
+                    ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
                         importable_path {
@@ -70,7 +70,7 @@ SemverQuery(
     // TODO: see https://github.com/obi1kenobi/cargo-semver-checks/blob/main/CONTRIBUTING.md#adding-a-witness
     // for information about this field.
     //
-    // The witness would be a type ascription with the old number
-    // of required const generics, which is insufficient for the new definition.
+    // A trait bound that supplied exactly the required number of const arguments
+    // would now supply too few.
     witness: None,
 )

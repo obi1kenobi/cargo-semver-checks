@@ -2,7 +2,7 @@
 source: src/query.rs
 ---
 {
-  "./test_crates/type_requires_more_generic_type_params/": [
+  "./test_crates/trait_requires_more_generic_type_params/": [
     {
       "name": String("NotGeneric"),
       "new_required_type_count": Uint64(1),
@@ -12,45 +12,51 @@ source: src/query.rs
       "old_required_type_count": Uint64(0),
       "old_required_types": List([]),
       "path": List([
-        String("type_requires_more_generic_type_params"),
+        String("trait_requires_more_generic_type_params"),
         String("NotGeneric"),
       ]),
-      "span_begin_line": Uint64(4),
-      "span_end_line": Uint64(6),
+      "span_begin_line": Uint64(3),
+      "span_end_line": Uint64(3),
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },
     {
       "name": String("DefaultBecomesRequired"),
-      "new_required_type_count": Uint64(1),
+      "new_required_type_count": Uint64(2),
       "new_required_types": List([
         String("A"),
+        String("B"),
       ]),
-      "old_required_type_count": Uint64(0),
-      "old_required_types": List([]),
+      "old_required_type_count": Uint64(1),
+      "old_required_types": List([
+        String("A"),
+      ]),
       "path": List([
-        String("type_requires_more_generic_type_params"),
+        String("trait_requires_more_generic_type_params"),
         String("DefaultBecomesRequired"),
       ]),
-      "span_begin_line": Uint64(9),
-      "span_end_line": Uint64(12),
+      "span_begin_line": Uint64(5),
+      "span_end_line": Uint64(5),
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },
     {
       "name": String("GenericAdded"),
-      "new_required_type_count": Uint64(1),
+      "new_required_type_count": Uint64(2),
       "new_required_types": List([
         String("T"),
+        String("U"),
       ]),
-      "old_required_type_count": Uint64(0),
-      "old_required_types": List([]),
+      "old_required_type_count": Uint64(1),
+      "old_required_types": List([
+        String("T"),
+      ]),
       "path": List([
-        String("type_requires_more_generic_type_params"),
+        String("trait_requires_more_generic_type_params"),
         String("GenericAdded"),
       ]),
-      "span_begin_line": Uint64(14),
-      "span_end_line": Uint64(16),
+      "span_begin_line": Uint64(7),
+      "span_end_line": Uint64(7),
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },

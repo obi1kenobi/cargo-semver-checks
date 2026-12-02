@@ -25,7 +25,7 @@ SemverQuery(
                                         @tag(name: "old_required_type_count")
                                         @output(name: "old_required_type_count") {
                             ... on GenericTypeParameter {
-                                old_required_consts: name @output
+                                old_required_types: name @output
                                 has_default @filter(op: "!=", value: ["$true"])
                             }
                         }
@@ -48,7 +48,7 @@ SemverQuery(
                                           @filter(op: ">", value: ["%old_required_type_count"])
                                           @output(name: "new_required_type_count") {
                             ... on GenericTypeParameter {
-                                new_required_consts: name @output
+                                new_required_types: name @output
                                 has_default @filter(op: "!=", value: ["$true"])
                             }
                         }
@@ -73,6 +73,6 @@ SemverQuery(
     // for information about this field.
     //
     // The witness would be a type ascription with the old number
-    // of required const generics, which is insufficient for the new definition.
+    // of required generic types, which is insufficient for the new definition.
     witness: None,
 )

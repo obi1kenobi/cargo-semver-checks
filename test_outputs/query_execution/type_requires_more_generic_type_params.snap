@@ -5,12 +5,12 @@ source: src/query.rs
   "./test_crates/type_requires_more_generic_type_params/": [
     {
       "name": String("NotGeneric"),
-      "new_required_consts": List([
+      "new_required_type_count": Uint64(1),
+      "new_required_types": List([
         String("T"),
       ]),
-      "new_required_type_count": Uint64(1),
-      "old_required_consts": List([]),
       "old_required_type_count": Uint64(0),
+      "old_required_types": List([]),
       "owner_type": String("Struct"),
       "path": List([
         String("type_requires_more_generic_type_params"),
@@ -23,12 +23,12 @@ source: src/query.rs
     },
     {
       "name": String("DefaultBecomesRequired"),
-      "new_required_consts": List([
+      "new_required_type_count": Uint64(1),
+      "new_required_types": List([
         String("A"),
       ]),
-      "new_required_type_count": Uint64(1),
-      "old_required_consts": List([]),
       "old_required_type_count": Uint64(0),
+      "old_required_types": List([]),
       "owner_type": String("Enum"),
       "path": List([
         String("type_requires_more_generic_type_params"),
@@ -41,12 +41,12 @@ source: src/query.rs
     },
     {
       "name": String("GenericAdded"),
-      "new_required_consts": List([
+      "new_required_type_count": Uint64(1),
+      "new_required_types": List([
         String("T"),
       ]),
-      "new_required_type_count": Uint64(1),
-      "old_required_consts": List([]),
       "old_required_type_count": Uint64(0),
+      "old_required_types": List([]),
       "owner_type": String("Union"),
       "path": List([
         String("type_requires_more_generic_type_params"),
