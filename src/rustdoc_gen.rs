@@ -742,7 +742,7 @@ fn tree_has_symlinks(tree: gix::Id<'_>) -> anyhow::Result<bool> {
     Ok(false)
 }
 
-/// In gix 0.88.0 and 0.91.0 (gix-fs 0.23.0 and 1.0.0), `Capabilities::probe_dir`
+/// In gix 0.90.0 and 0.91.0 (gix-fs 0.24.1 and 1.0.0), `Capabilities::probe_dir`
 /// inspects a dangling link with `symlink_metadata`. That succeeds on Linux
 /// `nosymfollow` mounts, where Cargo cannot open files through a symlink.
 /// A link to `.` lets us check traversal using the cache directory itself.
@@ -793,9 +793,8 @@ fn extract_tree_entries(
             if mode.is_link() {
                 // Use the same target spelling as a gix checkout, including intermediate
                 // directory aliases that a build script can observe with read_link().
-                let target = Cow::Borrowed(gix::path::try_from_byte_slice(&blob.data)?);
-                #[cfg(windows)]
-                let target = gix::path::to_native_path_on_windows(gix::path::into_bstr(target));
+                let target =
+                    gix::path::to_native_path_on_windows(gix::bstr::BStr::new(&blob.data))?;
                 symlinks.push((path, target.into_owned()));
             } else {
                 write_file_if_changed(&path, &blob.data)?;
@@ -1096,7 +1095,8 @@ fn bytes2str(b: &[u8]) -> &std::ffi::OsStr {
 pub(crate) struct RustdocFromRegistry {
     target_root: PathBuf,
     version: Option<semver::Version>,
-    index: tame_index::index::RemoteSparseIndex,
+    index: tame_index::SparseIndex,
+    client: reqwest::blocking::Client,
 }
 
 impl core::fmt::Debug for RustdocFromRegistry {
@@ -1148,17 +1148,17 @@ impl RustdocFromRegistry {
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
 
-        let sparse = tame_index::index::SparseIndex::new(tame_index::IndexLocation::new(index_url))
+        let index = tame_index::SparseIndex::new(tame_index::IndexLocation::new(index_url))
             .context("failed to open crates.io sparse index")?;
-        let client = tame_index::external::reqwest::blocking::Client::builder()
+        let client = reqwest::blocking::Client::builder()
             .build()
             .context("failed to build HTTP client")?;
-        let index = tame_index::index::RemoteSparseIndex::new(sparse, client);
 
         Ok(Self {
             target_root: target_root.to_owned(),
             version: None,
             index,
+            client,
         })
     }
 
@@ -1177,7 +1177,7 @@ impl RustdocFromRegistry {
             .as_str()
             .try_into()
             .expect("this should be impossible");
-        let krate = self.index.krate(validated_name, false, &lock)
+        let krate = self.fetch_krate(validated_name, &lock)
             .with_context(|| {
                 format!("failed to read index metadata for crate '{}'", crate_data.name)
             }).into_terminal_result()?
@@ -1192,6 +1192,30 @@ impl RustdocFromRegistry {
         drop(lock);
 
         Ok(krate)
+    }
+
+    fn fetch_krate(
+        &self,
+        name: tame_index::KrateName<'_>,
+        lock: &tame_index::index::FileLock,
+    ) -> anyhow::Result<Option<IndexKrate>> {
+        let request = self.index.make_remote_request(name, None, lock)?;
+        let response = self
+            .client
+            .request(request.method, request.uri)
+            .headers(request.headers.into_iter().collect())
+            .send()?;
+        let response = tame_index::index::sparse::Response {
+            status_code: response.status(),
+            // We only read Cargo's cache, so we don't need to save this response's revision.
+            revision: None,
+            body: &response.bytes()?,
+        };
+        self.index
+            .parse_remote_response(name, response, false, lock)?
+            .map(|entry| entry.deserialize())
+            .transpose()
+            .map_err(Into::into)
     }
 
     fn get_crate_source<'a>(
@@ -1284,7 +1308,7 @@ fn choose_baseline_version(
 fn acquire_cargo_global_package_lock(
     config: &mut GlobalConfig,
 ) -> anyhow::Result<tame_index::index::FileLock> {
-    let lock_options = tame_index::utils::flock::LockOptions::cargo_package_lock(None)
+    let lock_options = tame_index::flock::LockOptions::cargo_package_lock(None)
         .expect("failed to create the global cargo package lock, is $CARGO_HOME set?");
     match lock_options.try_lock() {
         Ok(lock) => Ok(lock),
