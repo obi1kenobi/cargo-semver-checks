@@ -244,6 +244,7 @@ fn print_triggered_lint(
                 .handlebars()
                 .render_template(&witness.hint_template, &pretty_result)
                 .context("Error instantiating witness hint template.")?;
+            let message = message.trim_end_matches(['\r', '\n']);
 
             config.log_at_lint_level(lint_level, |config| {
                 let note = Style::new()
