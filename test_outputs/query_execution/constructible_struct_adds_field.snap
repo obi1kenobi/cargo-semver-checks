@@ -90,6 +90,20 @@ source: src/query.rs
       "struct_type": String("tuple"),
     },
   ],
+  "./test_crates/non_exhaustive_struct_pub_field_added/": [
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("non_exhaustive_struct_pub_field_added"),
+        String("Exhaustive"),
+      ]),
+      "span_begin_line": Uint64(79),
+      "span_end_line": Uint64(79),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("Exhaustive"),
+      "struct_type": String("plain"),
+    },
+  ],
   "./test_crates/repr_c_plain_struct_fields_reordered/": [
     {
       "field_name": String("c"),
