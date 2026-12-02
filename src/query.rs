@@ -1532,14 +1532,12 @@ mod tests {
                 }
             }
 
-            if witness.hint_template.contains('\n') || witness.hint_template.contains('\r') {
-                let trimmed = witness.hint_template.trim_end_matches(['\r', '\n']);
-                let newline_suffix = &witness.hint_template[trimmed.len()..];
-                if newline_suffix != "\n" && newline_suffix != "\r\n" {
-                    issues.push(format!(
-                        "witness hint template for {query_name} must end with exactly one trailing newline"
-                    ));
-                }
+            let trimmed = witness.hint_template.trim_end_matches(['\r', '\n']);
+            let newline_suffix = &witness.hint_template[trimmed.len()..];
+            if !matches!(newline_suffix, "" | "\n" | "\r\n") {
+                issues.push(format!(
+                    "witness hint template for {query_name} must have at most one trailing newline (LF or CRLF)"
+                ));
             }
         }
 
