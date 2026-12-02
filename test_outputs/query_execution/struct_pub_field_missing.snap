@@ -2,6 +2,20 @@
 source: src/query.rs
 ---
 {
+  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+    {
+      "field_name": String("1"),
+      "path": List([
+        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("StaysTupleLosesField"),
+      ]),
+      "span_begin_line": Uint64(33),
+      "span_end_line": Uint64(33),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("StaysTupleLosesField"),
+      "struct_type": String("tuple"),
+    },
+  ],
   "./test_crates/repr_c_plain_struct_fields_reordered/": [
     {
       "field_name": String("a"),

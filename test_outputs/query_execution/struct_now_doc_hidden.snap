@@ -97,6 +97,18 @@ source: src/query.rs
       "struct_name": String("Reexported"),
     },
   ],
+  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+    {
+      "path": List([
+        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("BecomesDocHiddenPlain"),
+      ]),
+      "span_begin_line": Uint64(81),
+      "span_end_line": Uint64(83),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("BecomesDocHiddenPlain"),
+    },
+  ],
   "./test_crates/struct_now_doc_hidden/": [
     {
       "path": List([

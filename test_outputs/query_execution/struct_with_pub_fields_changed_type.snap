@@ -2,6 +2,22 @@
 source: src/query.rs
 ---
 {
+  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+    {
+      "current_typename": String("Enum"),
+      "name": String("BecomesEnum"),
+      "path": List([
+        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("BecomesEnum"),
+      ]),
+      "span_begin_line": Uint64(91),
+      "span_end_line": Uint64(93),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("tuple"),
+      "struct_typename": String("Struct"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/struct_becomes_enum/": [
     {
       "current_typename": String("Enum"),
