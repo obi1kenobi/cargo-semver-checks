@@ -11,11 +11,11 @@ pub struct BecomesPlain {
 #[non_exhaustive]
 pub struct BecomesUnit;
 
-// Only one pub field is enough.
+// One pub field is enough, and it doesn't have to be the first field.
 #[non_exhaustive]
 pub struct MixedVisibilityBecomesPlain {
-    pub a: i32,
-    b: usize,
+    a: i32,
+    pub b: usize,
 }
 
 // The positional field is gone even if the struct stops being `#[non_exhaustive]`.
@@ -24,24 +24,33 @@ pub struct BecomesExhaustivePlain {
 }
 
 mod private {
+    // Only `ReexportedBecomesPlain` should be reported. Each alias is hidden in one version.
     #[non_exhaustive]
     pub struct ReexportedBecomesPlain {
+        pub a: i32,
+    }
+
+    // Not importable, so it should not be reported.
+    #[non_exhaustive]
+    pub struct UnexportedBecomesPlain {
         pub a: i32,
     }
 }
 
 pub use private::ReexportedBecomesPlain;
+pub use private::ReexportedBecomesPlain as NewlyVisibleAlias;
+#[doc(hidden)]
+pub use private::ReexportedBecomesPlain as NewlyHiddenAlias;
 
 // ---- Should not be reported ----
 
-#[non_exhaustive]
-pub struct StaysTuple(pub i32);
-
-// Field changes on a struct that stays a tuple struct belong to other lints.
+// A field removed from a struct that stays a tuple struct is covered
+// by `struct_pub_field_missing`.
 #[non_exhaustive]
 pub struct StaysTupleLosesField(pub i32);
 
-// Exhaustive tuple structs are covered by `tuple_struct_to_plain_struct`.
+// Exhaustive constructible tuple structs changing to plain structs are covered
+// by `tuple_struct_to_plain_struct`.
 pub struct ExhaustiveBecomesPlain {
     pub a: i32,
 }
@@ -50,7 +59,7 @@ pub struct ExhaustiveBecomesPlain {
 #[non_exhaustive]
 pub struct PrivateFieldsBecomesPlain {
     a: i32,
-    b: usize,
+    pub(crate) b: usize,
 }
 
 #[non_exhaustive]
@@ -70,8 +79,9 @@ pub struct DocHiddenBecomesPlain {
     pub a: i32,
 }
 
+// The struct was not public API in the old version.
 #[non_exhaustive]
-struct PrivateBecomesPlain {
+pub struct DocHiddenBecomesVisiblePlain {
     pub a: i32,
 }
 
@@ -79,6 +89,11 @@ struct PrivateBecomesPlain {
 #[doc(hidden)]
 #[non_exhaustive]
 pub struct BecomesDocHiddenPlain {
+    pub a: i32,
+}
+
+#[non_exhaustive]
+struct PrivateBecomesPlain {
     pub a: i32,
 }
 
