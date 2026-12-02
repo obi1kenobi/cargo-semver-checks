@@ -1,0 +1,38 @@
+---
+source: src/query.rs
+description: "Lint `non_exhaustive_tuple_struct_changed_kind` did not have the expected witness output.\nSee https://github.com/obi1kenobi/cargo-semver-checks/blob/main/CONTRIBUTING.md#testing-witnesses\nfor more information."
+---
+[["./test_crates/non_exhaustive_struct_pub_field_added/"]]
+filename = "src/lib.rs"
+begin_line = 38
+hint = "let non_exhaustive_struct_pub_field_added::TupleToPlain { 0: _, .. } = value;"
+
+[["./test_crates/non_exhaustive_tuple_struct_changed_kind/"]]
+filename = "src/lib.rs"
+begin_line = 6
+hint = "let non_exhaustive_tuple_struct_changed_kind::BecomesPlain { 0: _, .. } = value;"
+
+[["./test_crates/non_exhaustive_tuple_struct_changed_kind/"]]
+filename = "src/lib.rs"
+begin_line = 12
+hint = "let non_exhaustive_tuple_struct_changed_kind::BecomesUnit { 0: _, .. } = value;"
+
+[["./test_crates/non_exhaustive_tuple_struct_changed_kind/"]]
+filename = "src/lib.rs"
+begin_line = 16
+hint = "let non_exhaustive_tuple_struct_changed_kind::MixedVisibilityBecomesPlain { 1: _, .. } = value;"
+
+[["./test_crates/non_exhaustive_tuple_struct_changed_kind/"]]
+filename = "src/lib.rs"
+begin_line = 22
+hint = "let non_exhaustive_tuple_struct_changed_kind::BecomesExhaustivePlain { 0: _, .. } = value;"
+
+[["./test_crates/non_exhaustive_tuple_struct_changed_kind/"]]
+filename = "src/lib.rs"
+begin_line = 29
+hint = "let non_exhaustive_tuple_struct_changed_kind::ReexportedBecomesPlain { 0: _, .. } = value;"
+
+[["./test_crates/tuple_struct_to_plain_struct/"]]
+filename = "src/lib.rs"
+begin_line = 19
+hint = "let tuple_struct_to_plain_struct::TupleToPlainStructNonExhaustive { 0: _, .. } = value;"

@@ -28,6 +28,19 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+    {
+      "name": String("ExhaustiveBecomesPlain"),
+      "path": List([
+        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("ExhaustiveBecomesPlain"),
+      ]),
+      "span_begin_line": Uint64(54),
+      "span_end_line": Uint64(56),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/tuple_struct_to_plain_struct/": [
     {
       "name": String("TupleToPlainStructPublicFields"),

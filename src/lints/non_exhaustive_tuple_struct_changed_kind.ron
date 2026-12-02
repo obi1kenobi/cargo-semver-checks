@@ -1,0 +1,72 @@
+SemverQuery(
+    id: "non_exhaustive_tuple_struct_changed_kind",
+    human_readable_name: "#[non_exhaustive] tuple struct changed kind",
+    description: "A #[non_exhaustive] pub tuple struct with at least one pub field changed kind.",
+    required_update: Major,
+    lint_level: Deny,
+    reference_link: Some("https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute"),
+    query: r#"
+    {
+        CrateDiff {
+            baseline {
+                item {
+                    ... on Struct {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        struct_type @filter(op: "=", value: ["$tuple"])
+
+                        # Exhaustive constructible tuple structs changing to plain structs
+                        # are covered by `tuple_struct_to_plain_struct`.
+                        # A `#[non_exhaustive]` tuple struct can't be constructed or matched
+                        # with a tuple pattern downstream, but its pub fields are still usable
+                        # via `value.0` and `S { 0: x, .. }`.
+                        attrs @filter(op: "contains", value: ["$non_exhaustive"])
+
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        field @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
+                            pub_field_names: name @output
+                            visibility_limit @filter(op: "=", value: ["$public"])
+                            public_api_eligible @filter(op: "=", value: ["$true"])
+                        }
+                    }
+                }
+            }
+            current {
+                item {
+                    ... on Struct {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        new_struct_type: struct_type @filter(op: "!=", value: ["$tuple"]) @output
+                        # Don't check for exhaustiveness here. The positional fields are gone
+                        # whether or not the struct is still `#[non_exhaustive]`.
+
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        span_: span @optional {
+                            filename @output
+                            begin_line @output
+                            end_line @output
+                        }
+                    }
+                }
+            }
+        }
+    }"#,
+    arguments: {
+        "public": "public",
+        "tuple": "tuple",
+        "non_exhaustive": "#[non_exhaustive]",
+        "true": true,
+        "zero": 0,
+    },
+    error_message: "A #[non_exhaustive] pub tuple struct with at least one pub field is no longer a tuple struct, breaking access to its pub fields.",
+    per_result_error_template: Some(r#"struct {{join "::" path}} became a {{new_struct_type}} struct in {{span_filename}}:{{span_begin_line}}"#),
+    witness: (
+        hint_template: r#"let {{join "::" path}} { {{lookup pub_field_names 0}}: _, .. } = value;"#,
+    ),
+)

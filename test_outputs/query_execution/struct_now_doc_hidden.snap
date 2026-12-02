@@ -97,6 +97,28 @@ source: src/query.rs
       "struct_name": String("Reexported"),
     },
   ],
+  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+    {
+      "path": List([
+        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("NewlyHiddenAlias"),
+      ]),
+      "span_begin_line": Uint64(29),
+      "span_end_line": Uint64(31),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("ReexportedBecomesPlain"),
+    },
+    {
+      "path": List([
+        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("BecomesDocHiddenPlain"),
+      ]),
+      "span_begin_line": Uint64(91),
+      "span_end_line": Uint64(93),
+      "span_filename": String("src/lib.rs"),
+      "struct_name": String("BecomesDocHiddenPlain"),
+    },
+  ],
   "./test_crates/struct_now_doc_hidden/": [
     {
       "path": List([
