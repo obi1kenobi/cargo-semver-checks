@@ -68,6 +68,6 @@ SemverQuery(
         "true": true,
         "zero": 0,
     },
-    error_message: "A #[non_exhaustive] pub struct gained a new pub field. This is not a major breaking change since downstream uses already could not construct or exhaustively match the struct.",
+    error_message: "A #[non_exhaustive] pub struct gained a new pub field.",
     per_result_error_template: Some(r#"{{join "::" path}}.{{field_name}} in file {{span_filename}}:{{span_begin_line}}"#),
 )
