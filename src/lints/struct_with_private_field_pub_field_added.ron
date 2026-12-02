@@ -12,7 +12,7 @@ SemverQuery(
                 item {
                     ... on Struct {
                         visibility_limit @filter(op: "=", value: ["$public"])
-                        struct_type @output @tag
+                        struct_type @output
 
                         importable_path {
                             path @output @tag
@@ -37,14 +37,10 @@ SemverQuery(
                 item {
                     ... on Struct {
                         visibility_limit @filter(op: "=", value: ["$public"])
-                        # A struct that changed kind, such as a tuple struct becoming a plain struct,
-                        # didn't gain fields in the sense this lint cares about.
-                        struct_type @filter(op: "=", value: ["%struct_type"])
 
-                        # The baseline struct being exhaustive (not `#[non_exhaustive]`) and having
-                        # a non-pub field is what makes this change minor: downstream crates
-                        # already could not construct it with a literal.
-                        # It doesn't matter whether those conditions still hold afterward.
+                        # A private field in the baseline already prevented downstream struct literals.
+                        # Downstream code gains access to a new public field even if the struct
+                        # changes kind, loses its last private field, or becomes `#[non_exhaustive]`.
                         #
                         # If the baseline struct was `#[non_exhaustive]`, the
                         # `non_exhaustive_struct_pub_field_added` lint covers the field addition
@@ -77,6 +73,6 @@ SemverQuery(
         "true": true,
         "zero": 0,
     },
-    error_message: "A pub struct that already had a private field gained a new pub field. This is not a major breaking change since downstream uses already could not construct the struct with a literal.",
+    error_message: "A pub struct that already had a private field gained a new pub field.",
     per_result_error_template: Some(r#"{{join "::" path}}.{{field_name}} in file {{span_filename}}:{{span_begin_line}}"#),
 )

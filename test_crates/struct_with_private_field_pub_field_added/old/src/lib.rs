@@ -50,8 +50,8 @@ pub struct BecomesNonExhaustive {
     private: i64,
 }
 
-// A tuple struct that becomes a plain struct. The struct changed kind,
-// so this lint should not report the new field.
+// The tuple struct becomes a plain struct with a new public field.
+// Downstream code gains `.added` even though the struct also changes kind.
 // `tuple_struct_to_plain_struct` does not report this, because that lint only
 // covers tuple structs that previously had no private fields.
 // `struct_no_longer_has_non_pub_fields` reports the struct, since it no longer

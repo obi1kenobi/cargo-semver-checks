@@ -160,6 +160,30 @@ source: src/query.rs
       "struct_type": String("plain"),
     },
   ],
+  "./test_crates/struct_with_private_field_pub_field_added/": [
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("NonExhaustive"),
+      ]),
+      "span_begin_line": Uint64(97),
+      "span_end_line": Uint64(97),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("added"),
+      "path": List([
+        String("struct_with_private_field_pub_field_added"),
+        String("NonExhaustiveWithPrivate"),
+      ]),
+      "span_begin_line": Uint64(106),
+      "span_end_line": Uint64(106),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+  ],
   "./test_crates/tuple_struct_to_plain_struct/": [
     {
       "field_name": String("a"),
