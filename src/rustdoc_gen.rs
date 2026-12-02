@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
 use itertools::Itertools;
@@ -681,10 +681,7 @@ impl RustdocFromGitRevision {
             .map(gix::Repository::from)?;
 
         let tree_id = repo.rev_parse_single(&*format!("{rev}^{{tree}}"))?;
-        let tree_dir = target.join(tree_id.to_string());
-
-        fs_err::create_dir_all(&tree_dir)?;
-        let directory_symlinks = extract_tree(tree_id, &tree_dir, config)?;
+        let (tree_dir, directory_symlinks) = extract_revision_tree(tree_id, target, config)?;
 
         let path = RustdocFromProjectRoot::new(&tree_dir, target, directory_symlinks)?;
         Ok(Self { path })
@@ -704,14 +701,75 @@ impl RustdocFromGitRevision {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SymlinkMode {
+    /// Represent symlinked data with a symlink. Requires OS / filesystem support.
+    Native,
+    /// Represent symlinked data by materializing a new copy of the data in the symlink's target.
+    ///
+    /// Does not require particular OS / filesystem support. However, some data configurations
+    /// representable by cyclic symlinks are not representable in this mode and will error out.
+    Copy,
+}
+
+fn extract_revision_tree(
+    tree: gix::Id<'_>,
+    target: &std::path::Path,
+    config: &mut GlobalConfig,
+) -> anyhow::Result<(PathBuf, BTreeSet<PathBuf>)> {
+    fs_err::create_dir_all(target)?;
+    // Earlier versions of cargo-semver-checks extracted copied files and directories
+    // under the tree ID. Keep compatibility: the original location is for `SymlinkMode::Copy`
+    // extractions and for trees whose contents need no links.
+    let (mode, base) = if tree_has_symlinks(tree)? && can_follow_symlinks(target)? {
+        (SymlinkMode::Native, target.join("native"))
+    } else {
+        (SymlinkMode::Copy, target.to_owned())
+    };
+    let tree_dir = base.join(tree.to_string());
+    fs_err::create_dir_all(&tree_dir)?;
+    let directory_symlinks = extract_tree(tree, &tree_dir, mode, config)?;
+    Ok((tree_dir, directory_symlinks))
+}
+
+fn tree_has_symlinks(tree: gix::Id<'_>) -> anyhow::Result<bool> {
+    for entry in tree.object()?.try_into_tree()?.iter() {
+        let entry = entry?;
+        if entry.mode().is_link() || (entry.mode().is_tree() && tree_has_symlinks(entry.id())?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// In gix 0.88.0 and 0.91.0 (gix-fs 0.23.0 and 1.0.0), `Capabilities::probe_dir`
+/// inspects a dangling link with `symlink_metadata`. That succeeds on Linux
+/// `nosymfollow` mounts, where Cargo cannot open files through a symlink.
+/// A link to `.` lets us check traversal using the cache directory itself.
+fn can_follow_symlinks(dir: &Path) -> anyhow::Result<bool> {
+    let probe = dir.join(format!(
+        ".semver-checks-link-{:032x}",
+        rand::random::<u128>()
+    ));
+    if gix::fs::symlink::create(Path::new("."), &probe).is_err() {
+        return Ok(false);
+    }
+
+    let follows = fs_err::metadata(&probe).is_ok_and(|metadata| metadata.is_dir());
+    gix::fs::symlink::remove(&probe)
+        .with_context(|| format!("failed to remove symlink probe {}", probe.display()))?;
+    Ok(follows)
+}
+
 fn extract_tree(
     tree: gix::Id<'_>,
     target: &std::path::Path,
+    mode: SymlinkMode,
     config: &mut GlobalConfig,
 ) -> anyhow::Result<BTreeSet<PathBuf>> {
     let mut symlinks = Vec::new();
     extract_tree_entries(tree, target, &mut symlinks)?;
-    expand_symlinks(target, symlinks, config)
+    expand_symlinks(target, symlinks, mode, config)
 }
 
 fn extract_tree_entries(
@@ -733,7 +791,12 @@ fn extract_tree_entries(
                 "we are not working on a corrupted repository"
             );
             if mode.is_link() {
-                symlinks.push((path, PathBuf::from(bytes2str(&blob.data))));
+                // Use the same target spelling as a gix checkout, including intermediate
+                // directory aliases that a build script can observe with read_link().
+                let target = Cow::Borrowed(gix::path::try_from_byte_slice(&blob.data)?);
+                #[cfg(windows)]
+                let target = gix::path::to_native_path_on_windows(gix::path::into_bstr(target));
+                symlinks.push((path, target.into_owned()));
             } else {
                 write_file_if_changed(&path, &blob.data)?;
             }
@@ -772,8 +835,8 @@ fn resolve_symlink_target(
                 if pending_symlinks.contains(&resolved_target) {
                     return Ok(None);
                 }
-                // Materialized aliases are ordinary directories on disk. Follow their original
-                // targets here so a subsequent `..` uses the target's parent, not the alias's.
+                // Follow the directory alias before applying any subsequent `..`.
+                // When aliases are copied, their original targets exist only in this map.
                 if let Some(source) = directory_symlinks.get(&resolved_target) {
                     resolved_target.clone_from(source);
                 }
@@ -800,19 +863,24 @@ fn resolve_symlink_target(
 fn expand_symlinks(
     root: &std::path::Path,
     mut symlinks: Vec<(PathBuf, PathBuf)>,
+    mode: SymlinkMode,
     config: &mut GlobalConfig,
 ) -> anyhow::Result<BTreeSet<PathBuf>> {
+    let native_root = (mode == SymlinkMode::Native)
+        .then(|| fs_err::canonicalize(root))
+        .transpose()?;
     let mut directory_symlinks = BTreeMap::new();
     while !symlinks.is_empty() {
         let symlink_paths: BTreeSet<_> = symlinks.iter().map(|(path, _)| path.clone()).collect();
         let mut deferred = Vec::new();
-        let mut processed_any = false;
+        let mut missing = Vec::new();
+        let mut materialized_any = false;
 
         for (path, unresolved_target) in symlinks {
             // Wait for links along the target path and inside directories being copied.
             // Component lookups and one range lookup take O(depth * log N) path comparisons
             // per target, though a chain of links can still require one pass per link.
-            let Some(target) = resolve_symlink_target(
+            let Some(mut target) = resolve_symlink_target(
                 root,
                 &path,
                 &unresolved_target,
@@ -824,33 +892,51 @@ fn expand_symlinks(
                 continue;
             };
 
-            // Paths sort by component, so if any pending descendants exist, the first path
-            // at or after the target must be one of them.
-            if symlink_paths
-                .range::<PathBuf, _>(&target..)
-                .next()
-                .is_some_and(|pending| pending.starts_with(&target))
+            // Copies need the target's contents first. A native link to an ancestor
+            // can be created immediately, even when the target contains the link itself.
+            // Paths sort by component, so the first candidate suffices to find a descendant.
+            if mode == SymlinkMode::Copy
+                && symlink_paths
+                    .range::<PathBuf, _>(&target..)
+                    .next()
+                    .is_some_and(|pending| pending.starts_with(&target))
             {
                 deferred.push((path, unresolved_target));
                 continue;
             }
 
-            processed_any = true;
-            let metadata = match fs_err::metadata(&target) {
-                Ok(metadata) => metadata,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    config.shell_warn(format_args!(
-                        "skipping dangling symlink {} pointing to {}",
-                        path.display(),
-                        target.display(),
-                    ))?;
+            let metadata = if let Some(native_root) = &native_root {
+                let Some(actual) = native_link_referent(root, &path, &unresolved_target)? else {
+                    missing.push((path, unresolved_target));
                     continue;
+                };
+                let relative = actual.strip_prefix(native_root).with_context(|| {
+                    format!(
+                        "symlink target points outside the extracted tree: {}",
+                        unresolved_target.display()
+                    )
+                })?;
+                target = root.join(relative);
+                fs_err::metadata(&actual)?
+            } else {
+                match fs_err::metadata(&target) {
+                    Ok(metadata) => metadata,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        missing.push((path, unresolved_target));
+                        continue;
+                    }
+                    Err(error) => return Err(error.into()),
                 }
-                Err(error) => return Err(error.into()),
             };
-            copy_symlink_target(&target, &path).with_context(|| {
+            match mode {
+                SymlinkMode::Native => {
+                    create_native_symlink(&unresolved_target, &path).map_err(anyhow::Error::from)
+                }
+                SymlinkMode::Copy => copy_symlink_target(&target, &path),
+            }
+            .with_context(|| {
                 format!(
-                    "failed to expand symlink {} pointing to {}",
+                    "failed to materialize symlink {} pointing to {}",
                     path.display(),
                     target.display()
                 )
@@ -858,16 +944,112 @@ fn expand_symlinks(
             if metadata.is_dir() {
                 directory_symlinks.insert(path, target);
             }
+            materialized_any = true;
         }
 
-        if !processed_any {
+        if mode == SymlinkMode::Native && materialized_any {
+            // The host may resolve `alias/../file` through a different directory.
+            // Give links missing on disk another pass after other links have been installed.
+            deferred.extend(missing);
+        } else if !missing.is_empty() {
+            for (path, target) in missing {
+                config.shell_warn(format_args!(
+                    "skipping dangling symlink {} pointing to {}",
+                    path.display(),
+                    path.with_file_name(target).display()
+                ))?;
+            }
+        } else if !materialized_any {
             let paths = deferred.iter().map(|(path, _)| path.display()).join(", ");
-            bail!("cannot expand cyclic symlinks: {paths}");
+            bail!(
+                "cannot expand cyclic symlinks. Unresolved links: {paths}\n\
+                 Use --baseline-root with a checkout that preserves these symlinks."
+            );
         }
         symlinks = deferred;
     }
 
     Ok(directory_symlinks.into_keys().collect())
+}
+
+/// Resolve the link as the host would at its final location.
+fn native_link_referent(
+    _root: &Path,
+    path: &Path,
+    target: &Path,
+) -> anyhow::Result<Option<PathBuf>> {
+    #[cfg(windows)]
+    let referent = {
+        use std::os::windows::fs::FileTypeExt as _;
+
+        match fs_err::read_link(path) {
+            Ok(previous) => {
+                anyhow::ensure!(
+                    previous.as_os_str() == target.as_os_str(),
+                    "existing symlink {} points to {} instead of {}",
+                    path.display(),
+                    previous.display(),
+                    target.display()
+                );
+                fs_err::canonicalize(path)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // Opening parent.join(target) directly applies Win32 path normalization.
+                // Follow a reparse point instead, prefixing the Git target with the route
+                // to its parent so the temporary link stays outside the extracted source.
+                let probe = _root.with_file_name(format!(
+                    ".semver-checks-link-{:032x}",
+                    rand::random::<u128>()
+                ));
+                let probe_dir = probe.parent().expect("the extracted tree has a parent");
+                let from_probe = path.strip_prefix(probe_dir)?.with_file_name(target);
+                gix::fs::symlink::create(&from_probe, &probe).with_context(|| {
+                    format!("failed to create a probe for symlink {}", path.display())
+                })?;
+                let referent = fs_err::canonicalize(&probe);
+                if fs_err::symlink_metadata(&probe)?
+                    .file_type()
+                    .is_symlink_dir()
+                {
+                    fs_err::remove_dir(&probe)?;
+                } else {
+                    fs_err::remove_file(&probe)?;
+                }
+                referent
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
+    #[cfg(not(windows))]
+    let referent = fs_err::canonicalize(path.with_file_name(target));
+    match referent {
+        Ok(actual) => Ok(Some(actual)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn create_native_symlink(target: &std::path::Path, path: &std::path::Path) -> std::io::Result<()> {
+    match gix::fs::symlink::create(target, path) {
+        Err(error) if gix::fs::symlink::is_collision_error(&error) => {
+            // Repeated or concurrent extractions of the same Git tree use the same links.
+            if fs_err::read_link(path)
+                .is_ok_and(|existing| existing.as_os_str() == target.as_os_str())
+            {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        }
+        result => result,
+    }
 }
 
 fn copy_symlink_target(
@@ -1118,7 +1300,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use tame_index::{IndexKrate, IndexVersion};
 
-    use super::{choose_baseline_version, expand_symlinks, extract_tree, resolve_symlink_target};
+    use super::{
+        SymlinkMode, can_follow_symlinks, choose_baseline_version, expand_symlinks,
+        extract_revision_tree, extract_tree, resolve_symlink_target,
+    };
     use crate::GlobalConfig;
 
     struct TestDir {
@@ -1139,12 +1324,104 @@ mod tests {
         fn path(&self) -> &Path {
             &self.path
         }
+
+        fn symlink_modes(&self) -> impl Iterator<Item = SymlinkMode> {
+            let supports_links = can_follow_symlinks(self.path())
+                .expect("failed to clean up the test directory's symlink probe");
+            std::iter::once(SymlinkMode::Copy).chain(supports_links.then_some(SymlinkMode::Native))
+        }
     }
 
     impl Drop for TestDir {
         fn drop(&mut self) {
             let _ = fs_err::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn extract_revision_tree_handles_recursive_directory_links() -> anyhow::Result<()> {
+        use gix::objs::tree::EntryKind;
+
+        let temp_dir = TestDir::new("recursive-directory-links");
+        let repo = gix::init_bare(temp_dir.path().join("repo"))?;
+        let mut tree = repo.empty_tree().edit()?;
+        let manifest = r#"[package]
+name = "recursive-links"
+version = "0.1.0"
+
+[lib]
+path = "flag"
+"#;
+        let flag = "pub struct Flag;";
+        tree.upsert(
+            "layout/assets/Cargo.toml",
+            EntryKind::Blob,
+            repo.write_blob(manifest)?,
+        )?;
+        tree.upsert(
+            "layout/assets/flag",
+            EntryKind::Blob,
+            repo.write_blob(flag)?,
+        )?;
+
+        let target = temp_dir.path();
+        let plain = tree.write()?;
+        let (extracted, _) = extract_revision_tree(plain, target, &mut GlobalConfig::new())?;
+        assert_eq!(extracted, target.join(plain.to_string()));
+        assert_eq!(
+            fs_err::read_to_string(extracted.join("layout/assets/flag"))?,
+            flag
+        );
+
+        tree.upsert(
+            "layout/assets/again",
+            EntryKind::Link,
+            repo.write_blob(".")?,
+        )?;
+        tree.upsert("layout/public", EntryKind::Link, repo.write_blob("assets")?)?;
+        let recursive = tree.write()?;
+        if !can_follow_symlinks(target)? {
+            // A false negative from the probe would skip the native-mode assertions.
+            // Check whether we can open the known fixture file through a directory link.
+            let reference = target.join("reference");
+            if gix::fs::symlink::create(Path::new(&plain.to_string()), &reference).is_ok() {
+                let can_open = fs_err::File::open(reference.join("layout/assets/flag")).is_ok();
+                gix::fs::symlink::remove(&reference)?;
+                assert!(!can_open, "the probe missed a usable directory symlink");
+            }
+
+            let error = extract_revision_tree(recursive, target, &mut GlobalConfig::new())
+                .expect_err("a recursive directory cannot be copied");
+            assert!(error.to_string().contains("cannot expand cyclic symlinks"));
+            return Ok(());
+        }
+
+        let native_dir = target.join("native").join(recursive.to_string());
+        for _ in 0..2 {
+            let (extracted, aliases) =
+                extract_revision_tree(recursive, target, &mut GlobalConfig::new())?;
+            assert_eq!(extracted, native_dir);
+            assert!(fs_err::symlink_metadata(extracted.join("layout/public"))?.is_symlink());
+            assert_eq!(
+                fs_err::read_to_string(extracted.join("layout/public/again/flag"))?,
+                flag
+            );
+            let project = super::RustdocFromProjectRoot::new(&extracted, target, aliases)?;
+            assert!(project.manifests.contains_key("recursive-links"));
+            assert!(project.duplicate_packages.is_empty());
+        }
+
+        let public = native_dir.join("layout/public");
+        gix::fs::symlink::remove(&public)?;
+        gix::fs::symlink::create(Path::new("."), &public)?;
+        let error = extract_revision_tree(recursive, target, &mut GlobalConfig::new())
+            .expect_err("an existing link to another target cannot satisfy this Git entry");
+        assert!(
+            error
+                .to_string()
+                .contains(public.to_string_lossy().as_ref())
+        );
+        Ok(())
     }
 
     #[test]
@@ -1220,7 +1497,12 @@ path = "lib.rs"
         let extracted = temp_dir.path().join("extracted");
         fs_err::create_dir(&extracted)?;
 
-        extract_tree(tree, &extracted, &mut GlobalConfig::new())?;
+        extract_tree(
+            tree,
+            &extracted,
+            SymlinkMode::Copy,
+            &mut GlobalConfig::new(),
+        )?;
 
         assert_eq!(
             fs_err::read_to_string(extracted.join("Cargo.toml"))?,
@@ -1241,7 +1523,7 @@ path = "lib.rs"
     }
 
     #[test]
-    fn extract_tree_resolves_directory_symlinks_before_parent_components() -> anyhow::Result<()> {
+    fn extract_tree_preserves_directory_aliases_in_native_link_targets() -> anyhow::Result<()> {
         use gix::objs::{
             Tree,
             tree::{Entry, EntryKind},
@@ -1249,13 +1531,14 @@ path = "lib.rs"
 
         let temp_dir = TestDir::new("symlink-parent-components");
         let repo = gix::init_bare(temp_dir.path().join("repo"))?;
-        let root_source = "pub struct WrongRoot;\n";
-        let nested_source = "pub struct CorrectNested;\n";
+        let root_source = "pub struct AtRoot;\n";
+        let nested_source = "pub struct Nested;\n";
+        let keep = "keep this directory in Git\n";
         let subdir = repo.write_object(&Tree {
             entries: vec![Entry {
                 mode: EntryKind::Blob.into(),
                 filename: "keep".into(),
-                oid: repo.write_blob("keep this directory in Git\n")?.detach(),
+                oid: repo.write_blob(keep)?.detach(),
             }],
         })?;
         let nested = repo.write_object(&Tree {
@@ -1273,18 +1556,32 @@ path = "lib.rs"
         })?;
         let tree = repo.write_object(&Tree {
             entries: [
-                ("api.rs", EntryKind::Blob, repo.write_blob(root_source)?),
+                // A host that resolves `unrelated_alias/../api.rs` to the root file
+                // can reach the directory alias before this link chain is complete.
+                ("api.rs", EntryKind::Link, repo.write_blob("release.rs")?),
                 ("nested", EntryKind::Tree, nested),
+                (
+                    "ordinary",
+                    EntryKind::Link,
+                    repo.write_blob("unrelated_alias/keep")?,
+                ),
                 (
                     "picked.rs",
                     EntryKind::Link,
                     repo.write_blob("unrelated_alias/../api.rs")?,
                 ),
                 (
+                    "release.rs",
+                    EntryKind::Link,
+                    repo.write_blob("version.rs")?,
+                ),
+                ("source.rs", EntryKind::Blob, repo.write_blob(root_source)?),
+                (
                     "unrelated_alias",
                     EntryKind::Link,
                     repo.write_blob("nested/subdir")?,
                 ),
+                ("version.rs", EntryKind::Link, repo.write_blob("source.rs")?),
             ]
             .into_iter()
             .map(|(filename, kind, id)| Entry {
@@ -1294,19 +1591,44 @@ path = "lib.rs"
             })
             .collect(),
         })?;
-        let extracted = temp_dir.path().join("extracted");
-        fs_err::create_dir(&extracted)?;
+        for mode in temp_dir.symlink_modes() {
+            let extracted = temp_dir.path().join(format!("{mode:?}"));
+            fs_err::create_dir(&extracted)?;
+            extract_tree(tree, &extracted, mode, &mut GlobalConfig::new())?;
 
-        extract_tree(tree, &extracted, &mut GlobalConfig::new())?;
+            assert_eq!(
+                fs_err::read_to_string(extracted.join("unrelated_alias/keep"))?,
+                keep
+            );
+            assert_eq!(fs_err::read_to_string(extracted.join("ordinary"))?, keep);
+            let picked = fs_err::read_to_string(extracted.join("picked.rs"))?;
+            if mode == SymlinkMode::Copy {
+                assert_eq!(picked, nested_source);
+            } else {
+                let alias = Path::new("unrelated_alias");
+                let picked_target = alias.join("..").join("api.rs");
+                assert_eq!(
+                    fs_err::read_link(extracted.join("picked.rs"))?.as_os_str(),
+                    picked_target.as_os_str()
+                );
+                assert_eq!(
+                    fs_err::read_link(extracted.join("ordinary"))?.as_os_str(),
+                    alias.join("keep").as_os_str()
+                );
 
-        assert_eq!(
-            fs_err::read_to_string(extracted.join("picked.rs"))?,
-            nested_source
-        );
-        assert_eq!(
-            fs_err::read_to_string(extracted.join("api.rs"))?,
-            root_source
-        );
+                // Check the prediction for a fresh link against the file the host
+                // actually opens through the installed link in the same directory.
+                let fresh = extracted.join("fresh.rs");
+                assert_eq!(
+                    super::native_link_referent(&extracted, &fresh, &picked_target)?,
+                    Some(fs_err::canonicalize(extracted.join("picked.rs"))?)
+                );
+            }
+            assert_eq!(
+                fs_err::read_to_string(extracted.join("api.rs"))?,
+                root_source
+            );
+        }
         Ok(())
     }
 
@@ -1345,6 +1667,16 @@ path = "lib.rs"
                     repo.write_blob(dangling_link)?,
                 ),
                 ("lib.rs", EntryKind::Blob, repo.write_blob(source)?),
+                (
+                    "missing-component",
+                    EntryKind::Link,
+                    repo.write_blob("missing/../lib.rs")?,
+                ),
+                (
+                    "non-directory-component",
+                    EntryKind::Link,
+                    repo.write_blob("Cargo.toml/../lib.rs")?,
+                ),
             ]
             .into_iter()
             .map(|(filename, kind, id)| Entry {
@@ -1354,27 +1686,47 @@ path = "lib.rs"
             })
             .collect(),
         })?;
-        let extracted = temp_dir.path().join("extracted");
-        fs_err::create_dir(&extracted)?;
-
         let warning_path = temp_dir.path().join("warnings.txt");
-        let mut config = GlobalConfig::new();
-        config.set_log_level(Some(log::Level::Info));
-        config.set_stderr(Box::new(fs_err::File::create(&warning_path)?));
-        config.set_err_color_choice(false);
-        extract_tree(tree, &extracted, &mut config)?;
-        drop(config);
+        for mode in temp_dir.symlink_modes() {
+            let extracted = temp_dir.path().join(format!("{mode:?}"));
+            fs_err::create_dir(&extracted)?;
+            let mut config = GlobalConfig::new();
+            config.set_log_level(Some(log::Level::Info));
+            config.set_stderr(Box::new(fs_err::File::create(&warning_path)?));
+            config.set_err_color_choice(false);
+            extract_tree(tree, &extracted, mode, &mut config)?;
+            drop(config);
 
-        let warnings = fs_err::read_to_string(warning_path)?;
-        assert!(warnings.contains("skipping dangling symlink"));
-        assert!(warnings.contains("missing-documentation"));
-        assert!(warnings.contains("docs-alias"));
+            let warnings = fs_err::read_to_string(&warning_path)?;
+            assert!(warnings.contains("skipping dangling symlink"));
+            assert!(warnings.contains("missing-documentation"));
+            assert!(warnings.contains("docs-alias"));
 
-        assert_eq!(
-            fs_err::read_to_string(extracted.join("Cargo.toml"))?,
-            manifest
-        );
-        assert_eq!(fs_err::read_to_string(extracted.join("lib.rs"))?, source);
+            if cfg!(unix) && mode == SymlinkMode::Native {
+                for (link, target) in [
+                    ("missing-component", "missing/../lib.rs"),
+                    ("non-directory-component", "Cargo.toml/../lib.rs"),
+                ] {
+                    let path = extracted.join(link);
+                    assert!(warnings.contains(&format!(
+                        "skipping dangling symlink {} pointing to {}",
+                        path.display(),
+                        extracted.join(target).display()
+                    )));
+                    assert_eq!(
+                        fs_err::symlink_metadata(path)
+                            .expect_err("dangling link was skipped")
+                            .kind(),
+                        std::io::ErrorKind::NotFound
+                    );
+                }
+            }
+            assert_eq!(
+                fs_err::read_to_string(extracted.join("Cargo.toml"))?,
+                manifest
+            );
+            assert_eq!(fs_err::read_to_string(extracted.join("lib.rs"))?, source);
+        }
         Ok(())
     }
 
@@ -1424,7 +1776,12 @@ path = "lib.rs"
         })?;
         let extracted = temp_dir.path().join("extracted");
         fs_err::create_dir(&extracted)?;
-        let aliases = extract_tree(tree, &extracted, &mut GlobalConfig::new())?;
+        let aliases = extract_tree(
+            tree,
+            &extracted,
+            SymlinkMode::Copy,
+            &mut GlobalConfig::new(),
+        )?;
 
         assert_eq!(
             fs_err::read_to_string(extracted.join(alias_name).join("Cargo.toml"))?,
@@ -1450,6 +1807,7 @@ path = "lib.rs"
                 (baz.clone(), PathBuf::from("bar.rs")),
                 (bar.clone(), PathBuf::from("foo.rs")),
             ],
+            SymlinkMode::Copy,
             &mut GlobalConfig::new(),
         )?;
 
@@ -1463,28 +1821,31 @@ path = "lib.rs"
     #[test]
     fn cyclic_symlinks_are_rejected() {
         let temp_dir = TestDir::new("reject-cyclic-symlinks");
-        let first = temp_dir.path().join("first");
-        let second = temp_dir.path().join("second");
-
-        let error = expand_symlinks(
-            temp_dir.path(),
-            vec![
-                (first, PathBuf::from("second")),
-                (second, PathBuf::from("first")),
-            ],
-            &mut GlobalConfig::new(),
-        )
-        .expect_err("cyclic symlinks should be rejected");
-        assert!(error.to_string().contains("cannot expand cyclic symlinks"));
+        for mode in temp_dir.symlink_modes() {
+            let first = temp_dir.path().join("first");
+            let second = temp_dir.path().join("second");
+            let error = expand_symlinks(
+                temp_dir.path(),
+                vec![
+                    (first, PathBuf::from("second")),
+                    (second, PathBuf::from("first")),
+                ],
+                mode,
+                &mut GlobalConfig::new(),
+            )
+            .expect_err("cyclic symlinks should be rejected");
+            assert!(error.to_string().contains("cannot expand cyclic symlinks"));
+        }
     }
 
     #[test]
-    fn recursive_directory_symlinks_are_rejected() {
+    fn recursive_directory_symlinks_cannot_be_copied() {
         let temp_dir = TestDir::new("reject-recursive-directory-symlink");
         let root = temp_dir.path().to_owned();
         let error = expand_symlinks(
             &root,
             vec![(root.join("recursive"), PathBuf::from("."))],
+            SymlinkMode::Copy,
             &mut GlobalConfig::new(),
         )
         .expect_err("recursive directory symlinks should be rejected");
@@ -1542,34 +1903,41 @@ path = "lib.rs"
     #[test]
     fn directory_symlink_parent_components_cannot_escape_the_tree() -> anyhow::Result<()> {
         let temp_dir = TestDir::new("reject-escape-through-directory-symlink");
-        let root = temp_dir.path().join("extracted");
-        fs_err::create_dir_all(root.join("nested"))?;
-        fs_err::create_dir(root.join("target"))?;
         fs_err::write(temp_dir.path().join("outside.rs"), "pub struct Outside;\n")?;
-        fs_err::write(root.join("outside.rs"), "pub struct Inside;\n")?;
-        let alias = root.join("nested/alias");
+        for mode in temp_dir.symlink_modes() {
+            let root = temp_dir.path().join(format!("{mode:?}"));
+            fs_err::create_dir_all(root.join("nested"))?;
+            fs_err::create_dir(root.join("target"))?;
+            fs_err::write(root.join("outside.rs"), "pub struct Inside;\n")?;
+            let alias = root.join("nested/alias");
 
-        // Following the alias shortens the path: two `..` components escape the tree,
-        // although collapsing them lexically would select the file inside the tree.
-        let error = expand_symlinks(
-            &root,
-            vec![
-                (
-                    root.join("picked.rs"),
-                    PathBuf::from("nested/alias/../../outside.rs"),
-                ),
-                (alias.clone(), PathBuf::from("../target")),
-            ],
-            &mut GlobalConfig::new(),
-        )
-        .expect_err("parent components after a directory alias must not escape the tree");
+            // Following the alias shortens the path: two `..` components escape the tree,
+            // although collapsing them lexically would select the file inside the tree.
+            let error = expand_symlinks(
+                &root,
+                vec![
+                    (
+                        root.join("picked.rs"),
+                        PathBuf::from("nested/alias/../../outside.rs"),
+                    ),
+                    (alias.clone(), PathBuf::from("../target")),
+                ],
+                mode,
+                &mut GlobalConfig::new(),
+            )
+            .expect_err("parent components after a directory alias must not escape the tree");
 
-        assert!(fs_err::symlink_metadata(alias)?.is_dir());
-        assert!(
-            error
-                .to_string()
-                .contains("symlink target points outside the extracted tree")
-        );
+            assert!(fs_err::metadata(&alias)?.is_dir());
+            assert_eq!(
+                fs_err::symlink_metadata(alias)?.is_symlink(),
+                mode == SymlinkMode::Native
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains("symlink target points outside the extracted tree")
+            );
+        }
         Ok(())
     }
 
