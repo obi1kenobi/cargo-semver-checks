@@ -54,6 +54,23 @@ source: src/query.rs
       ]),
       "visibility_limit": String("public"),
     },
+    {
+      "name": String("DefaultFoo"),
+      "path": List([
+        String("derive_trait_impl_removed"),
+        String("DefaultFoo"),
+      ]),
+      "span_begin_line": Uint64(14),
+      "span_end_line": Uint64(14),
+      "span_filename": String("src/lib.rs"),
+      "trait_name": String("Default"),
+      "trait_path": List([
+        String("core"),
+        String("default"),
+        String("Default"),
+      ]),
+      "visibility_limit": String("public"),
+    },
   ],
   "./test_crates/partial_ord_enum_struct_variant_fields_reordered/": [
     {

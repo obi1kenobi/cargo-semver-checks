@@ -11,6 +11,8 @@ pub enum CopyBar {
 #[derive(PartialEq)]
 pub struct EqFoo;
 
+pub struct DefaultFoo;
+
 // The following is not a semver issue: it's not breaking to replace
 // a derived impl with a hand-impl of the same trait.
 
@@ -18,5 +20,13 @@ pub struct EqFoo;
 pub struct ManualEqFoo;
 
 impl Eq for ManualEqFoo {}
+
+pub struct ManualDefaultFoo;
+
+impl Default for ManualDefaultFoo {
+    fn default() -> Self {
+        Self
+    }
+}
 
 pub trait Debug {}
