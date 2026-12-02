@@ -1,0 +1,52 @@
+---
+source: src/query.rs
+description: "Lint `derive_trait_impl_removed` did not have the expected witness output.\nSee https://github.com/obi1kenobi/cargo-semver-checks/blob/main/CONTRIBUTING.md#testing-witnesses\nfor more information."
+---
+[["./test_crates/derive_trait_impl_removed/"]]
+filename = "src/lib.rs"
+begin_line = 4
+hint = """
+fn requires_trait<T: ?Sized + core::fmt::Debug>() {}
+requires_trait::<derive_trait_impl_removed::DebugFoo>();"""
+
+[["./test_crates/derive_trait_impl_removed/"]]
+filename = "src/lib.rs"
+begin_line = 7
+hint = """
+fn requires_trait<T: ?Sized + core::marker::Copy>() {}
+requires_trait::<derive_trait_impl_removed::CopyBar>();"""
+
+[["./test_crates/derive_trait_impl_removed/"]]
+filename = "src/lib.rs"
+begin_line = 12
+hint = """
+fn requires_trait<T: ?Sized + core::cmp::Eq>() {}
+requires_trait::<derive_trait_impl_removed::EqFoo>();"""
+
+[["./test_crates/partial_ord_enum_struct_variant_fields_reordered/"]]
+filename = "src/lib.rs"
+begin_line = 74
+hint = """
+fn requires_trait<T: ?Sized + core::cmp::PartialOrd>() {}
+requires_trait::<partial_ord_enum_struct_variant_fields_reordered::NoLongerPartialOrd>();"""
+
+[["./test_crates/partial_ord_enum_variants_reordered/"]]
+filename = "src/lib.rs"
+begin_line = 113
+hint = """
+fn requires_trait<T: ?Sized + core::cmp::PartialOrd>() {}
+requires_trait::<partial_ord_enum_variants_reordered::NoLongerPartialOrd>();"""
+
+[["./test_crates/partial_ord_struct_fields_reordered/"]]
+filename = "src/lib.rs"
+begin_line = 82
+hint = """
+fn requires_trait<T: ?Sized + core::cmp::PartialEq>() {}
+requires_trait::<partial_ord_struct_fields_reordered::NoLongerPartialOrd>();"""
+
+[["./test_crates/partial_ord_struct_fields_reordered/"]]
+filename = "src/lib.rs"
+begin_line = 82
+hint = """
+fn requires_trait<T: ?Sized + core::cmp::PartialOrd>() {}
+requires_trait::<partial_ord_struct_fields_reordered::NoLongerPartialOrd>();"""
