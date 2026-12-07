@@ -541,6 +541,18 @@ fn run_cargo_doc(
 ) -> Result<PathBuf, TerminalError> {
     let pkg_spec = format!("{crate_name}@{version}");
 
+    let subject_lib_target = metadata
+        .packages
+        .iter()
+        .find(|dep| dep.name.as_str() == crate_name)
+        .and_then(|subject_crate| {
+            subject_crate
+                .targets
+                .iter()
+                .find(|target| crate::is_lib_like_checkable_target(target))
+        });
+    let is_proc_macro = subject_lib_target.is_some_and(cargo_metadata::Target::is_proc_macro);
+
     // Run the rustdoc generation command on the placeholder crate,
     // specifically requesting the rustdoc of *only* the crate specified in `pkg_spec`.
     //
@@ -552,13 +564,40 @@ fn run_cargo_doc(
     callbacks.generate_rustdoc_start();
     let mut cmd = std::process::Command::new("cargo");
     cmd.env("RUSTC_BOOTSTRAP", "1")
-        .env(
+        .env("RUSTFLAGS", build_environment.cargo_rustflags.as_ref())
+        .stdout(std::process::Stdio::null()) // Don't pollute output
+        .stderr(settings.stderr());
+    if is_proc_macro {
+        // Cargo always compiles and documents proc-macro targets for the host, placing output
+        // in `<target-dir>/doc/` rather than `<target-dir>/<triple>/doc/`. Moreover, whenever
+        // a build target is configured (`--target`, `CARGO_BUILD_TARGET`, or `build.target`),
+        // `cargo doc` does not forward `RUSTDOCFLAGS` to host units (`target-applies-to-host`
+        // defaults to `false`), which would drop `--output-format=json` and emit HTML instead.
+        // Invoking `cargo rustdoc -- ...` passes the flags directly to `rustdoc` for the
+        // proc-macro while clearing env/config `rustdocflags` so flags aren't passed twice
+        // on untargeted builds.
+        cmd.env_remove("CARGO_BUILD_RUSTDOCFLAGS")
+            .env_remove("RUSTDOCFLAGS")
+            .env("CARGO_ENCODED_RUSTDOCFLAGS", "")
+            .arg("rustdoc")
+            .arg("--manifest-path")
+            .arg(placeholder_manifest_path)
+            .arg("--target-dir")
+            .arg(target_dir)
+            .arg("--package")
+            .arg(pkg_spec)
+            .arg("--lib");
+        if let Some(build_target) = request.build_target {
+            cmd.arg("--target").arg(build_target);
+        }
+        cmd.arg(settings.color_flag())
+            .arg("--")
+            .args(build_environment.cargo_rustdocflags.split_whitespace());
+    } else {
+        cmd.env(
             "RUSTDOCFLAGS",
             build_environment.cargo_rustdocflags.as_ref(),
         )
-        .env("RUSTFLAGS", build_environment.cargo_rustflags.as_ref())
-        .stdout(std::process::Stdio::null()) // Don't pollute output
-        .stderr(settings.stderr())
         .arg("doc")
         .arg("--manifest-path")
         .arg(placeholder_manifest_path)
@@ -567,13 +606,14 @@ fn run_cargo_doc(
         .arg("--package")
         .arg(pkg_spec)
         .arg("--lib");
-    if let Some(build_target) = request.build_target {
-        cmd.arg("--target").arg(build_target);
-    }
-    cmd.arg("--no-deps");
+        if let Some(build_target) = request.build_target {
+            cmd.arg("--target").arg(build_target);
+        }
+        cmd.arg("--no-deps");
 
-    // Respect our configured color choice
-    cmd.arg(settings.color_flag());
+        // Respect our configured color choice
+        cmd.arg(settings.color_flag());
+    }
 
     let output = cmd.output()?;
     if !output.status.success() {
@@ -657,7 +697,11 @@ fn run_cargo_doc(
         ));
     }
 
-    let rustdoc_dir = determine_rustdoc_dir(request, target_dir, crate_name, version)?;
+    let rustdoc_dir = if is_proc_macro {
+        target_dir.join("doc")
+    } else {
+        determine_rustdoc_dir(request, target_dir, crate_name, version)?
+    };
 
     // There's no great way to figure out whether that crate version has a lib target.
     // We can't easily do it via the index, and we can't reliably do it via metadata.

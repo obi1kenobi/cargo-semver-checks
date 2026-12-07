@@ -59,6 +59,51 @@ fn proc_macro_breaking_change() {
         .stdout(predicates::str::contains("macro make_answer in file"));
 }
 
+/// Ensure that proc macro crates can be semver-checked when `--target` or `CARGO_BUILD_TARGET`
+/// is specified, since Cargo always builds and documents proc macros for the host.
+/// https://github.com/obi1kenobi/cargo-semver-checks/issues/1866
+#[test]
+fn proc_macro_with_explicit_build_target() {
+    let host_output = std::process::Command::new("rustc")
+        .args(["--print", "host-tuple"])
+        .output()
+        .expect("failed to run rustc --print host-tuple");
+    assert!(host_output.status.success());
+    let host_triple = String::from_utf8(host_output.stdout)
+        .expect("invalid utf-8 from rustc")
+        .trim()
+        .to_owned();
+
+    let mut cmd = cargo_semver_checks();
+    cmd.current_dir("test_crates/proc_macro_crate")
+        .args([
+            "semver-checks",
+            "check-release",
+            "--baseline-root=.",
+            "--target",
+            &host_triple,
+        ])
+        .assert()
+        .success();
+
+    let mut cmd = cargo_semver_checks();
+    cmd.current_dir("test_crates/function_like_proc_macro_missing/new")
+        .env("CARGO_BUILD_TARGET", "wasm32-unknown-unknown")
+        .args([
+            "semver-checks",
+            "check-release",
+            "--baseline-root=../old",
+            "--package=function_like_proc_macro_missing",
+            "--target=wasm32-unknown-unknown",
+        ])
+        .assert()
+        .code(100)
+        .stdout(predicates::str::contains(
+            "failure function_like_proc_macro_missing:",
+        ))
+        .stdout(predicates::str::contains("macro make_answer in file"));
+}
+
 /// Ensure that crates with only a bin target (so, no lib target) produce the correct error message
 /// since they have no library API and therefore nothing we can semver-check.
 #[test]
