@@ -37,4 +37,28 @@ source: src/query.rs
       "union_name": String("FieldBecameNonPublicAPI"),
     },
   ],
+  "./test_crates/union_pub_field_added/": [
+    {
+      "field_name": String("c"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("ReprCUnion"),
+      ]),
+      "span_begin_line": Uint64(53),
+      "span_end_line": Uint64(53),
+      "span_filename": String("src/lib.rs"),
+      "union_name": String("ReprCUnion"),
+    },
+    {
+      "field_name": String("b"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("ReprCAligned"),
+      ]),
+      "span_begin_line": Uint64(60),
+      "span_end_line": Uint64(60),
+      "span_filename": String("src/lib.rs"),
+      "union_name": String("ReprCAligned"),
+    },
+  ],
 }

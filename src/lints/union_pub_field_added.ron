@@ -1,0 +1,80 @@
+SemverQuery(
+    id: "union_pub_field_added",
+    human_readable_name: "pub union without repr(C) added a pub field",
+    description: "A pub union that wasn't repr(C) added a new pub field.",
+    required_update: Minor,
+    lint_level: Allow,
+    reference_link: Some("https://doc.rust-lang.org/reference/items/unions.html"),
+    query: r#"
+    {
+        CrateDiff {
+            current {
+                item {
+                    ... on Union {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        field {
+                            field_name: name @output @tag
+                            visibility_limit @filter(op: "=", value: ["$public"])
+                            public_api_eligible @filter(op: "=", value: ["$true"])
+
+                            span_: span @optional {
+                                filename @output
+                                begin_line @output
+                                end_line @output
+                            }
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on Union {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+
+                        # Union literals and patterns name exactly one field, so a new field
+                        # doesn't break downstream code that uses the existing ones.
+                        #
+                        # If the baseline union was `repr(C)`, its layout was part of the API and
+                        # the `union_field_added_with_all_pub_fields` and
+                        # `union_field_added_with_non_pub_fields` lints cover the field addition
+                        # instead. If `repr(C)` was removed, `repr_c_removed` reports it.
+                        attribute @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            content {
+                                base @filter(op: "=", value: ["$repr"])
+                                argument {
+                                    base @filter(op: "=", value: ["$c"])
+                                }
+                            }
+                        }
+
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        # No field with this name existed, regardless of its visibility.
+                        # An existing non-pub field becoming pub is not a field addition.
+                        field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            name @filter(op: "=", value: ["%field_name"])
+                        }
+                    }
+                }
+            }
+        }
+    }"#,
+    arguments: {
+        "public": "public",
+        "repr": "repr",
+        "c": "C",
+        "true": true,
+        "zero": 0,
+    },
+    error_message: "A pub union that wasn't repr(C) gained a new pub field.",
+    per_result_error_template: Some(r#"{{join "::" path}}.{{field_name}} in file {{span_filename}}:{{span_begin_line}}"#),
+)

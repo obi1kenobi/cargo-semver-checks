@@ -1986,6 +1986,7 @@ add_lints!(
     union_must_use_added,
     union_must_use_removed,
     union_now_doc_hidden,
+    union_pub_field_added,
     union_pub_field_now_doc_hidden,
     union_with_multiple_pub_fields_changed_to_struct,
     unit_struct_changed_kind,
