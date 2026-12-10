@@ -106,6 +106,6 @@ SemverQuery(
             ["core", "cmp", "PartialOrd"],
         ],
     },
-    error_message: "A public type has stopped deriving one or more traits. This can break downstream code that depends on those types implementing those traits.",
-    per_result_error_template: Some("type {{name}} no longer derives {{trait_name}}, in {{span_filename}}:{{span_begin_line}}"),
+    error_message: "A public type has stopped implementing one or more previously-derived traits. This can break downstream code that depends on those types implementing those traits.",
+    per_result_error_template: Some("type {{name}} no longer implements {{trait_name}}, in {{span_filename}}:{{span_begin_line}}"),
 )
