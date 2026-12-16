@@ -244,7 +244,7 @@ jobs:
           components: rustfmt, clippy
           cache: false
           rustflags: ""
-          build-warnings: ""
+          build-warnings: deny
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -257,9 +257,7 @@ jobs:
       # Ideally, one day we'd be able to do something like "`--all-features` except feature X":
       # https://github.com/rust-lang/cargo/issues/3126
       - name: cargo clippy
-        # TODO: Once MSRV is 1.97, use the setup action's build-warnings: deny
-        # instead of -D warnings in this job.
-        run: cargo clippy --manifest-path semver/Cargo.toml --workspace --all-targets --no-deps -- -D warnings --allow deprecated
+        run: cargo clippy --manifest-path semver/Cargo.toml --workspace --all-targets --no-deps -- --allow deprecated
 
       - name: cargo fmt
         run: cargo fmt --manifest-path semver/Cargo.toml -- --check
@@ -275,10 +273,6 @@ jobs:
       # Ideally, one day we'd be able to do something like "`--all-features` except feature X":
       # https://github.com/rust-lang/cargo/issues/3126
       - name: cargo doc
-        env:
-          # TODO: Once MSRV is 1.97, use the setup action's build-warnings: deny
-          # instead of -D warnings in this job.
-          RUSTDOCFLAGS: -D warnings
         run: cargo doc --manifest-path semver/Cargo.toml --workspace --no-deps --document-private-items
 
   cargo-check-test-crates:
@@ -365,8 +359,11 @@ jobs:
       matrix:
         # IMPORTANT: When updating the versions here, make sure you also update
         #            the `fails-on-too-old-rustc` job and its error message to
-        #            to account for the raised minimum required version.
-        toolchain: ["1.93", "1.94", "1.95", "1.96", "1.97", "1.98", "1.99", "stable", "beta"]
+        #            account for the raised minimum required version.
+        #            Update the `upload-prebuilt-test-rustdocs` matrix too, and check
+        #            that `cross-version-caching` still uses two supported toolchains
+        #            with different rustdoc JSON formats.
+        toolchain: ["1.98", "1.99", "stable", "beta"]
         experimental: [false]
         include:
           - toolchain: "nightly"
@@ -533,8 +530,8 @@ jobs:
     needs:
       - build-binary
     env:
-      OLDER_RUST: "1.93"  # Rust 1.93 uses rustdoc v57
-      NEWER_RUST: "beta"  # Rust beta (currently 1.98) uses rustdoc v60
+      OLDER_RUST: "1.98"  # rustdoc JSON v60
+      NEWER_RUST: "1.99"  # rustdoc JSON v61
     steps:
       - name: Put env vars in outputs
         id: vars
@@ -2145,7 +2142,7 @@ jobs:
         id: toolchain
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          toolchain: "1.92"
+          toolchain: "1.97.0"
           rustflags: ""
           build-warnings: ""
           cache: false
@@ -2189,7 +2186,7 @@ jobs:
       - name: Check output
         run: |
           cd semver
-          EXPECTED="$(echo -e "error: rustc version is not high enough: >=1.93.0 needed, got 1.92.0")"
+          EXPECTED="error: rustc version is not high enough: >=1.98.0 needed, got 1.97.0"
           RESULT="$(grep 'error: rustc version' output)"
           diff <(echo "$RESULT") <(echo "$EXPECTED")
 
@@ -2391,9 +2388,8 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: false
-          # TODO: Once MSRV is 1.97, use build-warnings: deny instead of -D warnings.
-          rustflags: "-D warnings"
-          build-warnings: ""
+          rustflags: ""
+          build-warnings: deny
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -2445,7 +2441,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        toolchain: ["1.93", "1.94", "1.95", "1.96", "1.97", "1.98", "1.99", "stable"]
+        toolchain: ["1.98", "1.99", "stable"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
