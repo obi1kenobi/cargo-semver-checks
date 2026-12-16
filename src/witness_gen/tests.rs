@@ -3,14 +3,7 @@ use std::{borrow::Cow, collections::BTreeMap, path::Path};
 use crate::RustdocIndexingMode;
 use tame_index::IndexVersion;
 
-use super::{
-    artifacts::{
-        INTERNAL_DRIVER, maybe_write_script_lockfiles, supports_explicit_script_lockfiles,
-        supports_explicit_script_lockfiles_from_output,
-    },
-    test_support::*,
-    *,
-};
+use super::{artifacts::INTERNAL_DRIVER, test_support::*, *};
 
 #[test]
 fn dependency_blocks_toggle_between_script_variants() {
@@ -256,26 +249,7 @@ fn cfg_gated_witness_executes_with_cfg_rustflags() {
 }
 
 #[test]
-fn explicit_script_lockfiles_are_supported_from_cargo_194() {
-    assert!(!supports_explicit_script_lockfiles_from_output(
-        "cargo 1.91.0 (123456789 2025-10-30)"
-    ));
-    assert!(!supports_explicit_script_lockfiles_from_output(
-        "cargo 1.92.0 (123456789 2025-11-27)"
-    ));
-    assert!(!supports_explicit_script_lockfiles_from_output(
-        "cargo 1.93.0 (123456789 2025-12-18)"
-    ));
-    assert!(supports_explicit_script_lockfiles_from_output(
-        "cargo 1.94.0 (85eff7c80 2026-01-15)"
-    ));
-    assert!(supports_explicit_script_lockfiles_from_output(
-        "cargo 1.96.0-nightly (f298b8c82 2026-02-24)"
-    ));
-}
-
-#[test]
-fn maybe_write_script_lockfiles_only_writes_when_supported() {
+fn writes_lockfiles_for_both_witness_scripts() {
     let temp_dir = TempDir::new("cargo-semver-checks-script-lockfiles");
     let artifact_dir = temp_dir.path().join("artifacts").join("lockfiles");
 
@@ -331,20 +305,9 @@ fn main() {
         .expect("expected a newline after the opening quotes"),
     );
 
-    let wrote_lockfiles = maybe_write_script_lockfiles(&artifact_dir)
-        .expect("failed to conditionally write witness script lockfiles");
-    let baseline_lockfile = artifact_dir.join("baseline-lockfile/Cargo.lock");
-    let current_lockfile = artifact_dir.join("current-lockfile/Cargo.lock");
-
-    assert_eq!(wrote_lockfiles, supports_explicit_script_lockfiles());
-    assert_eq!(
-        baseline_lockfile.exists(),
-        supports_explicit_script_lockfiles()
-    );
-    assert_eq!(
-        current_lockfile.exists(),
-        supports_explicit_script_lockfiles()
-    );
+    write_script_lockfiles(&artifact_dir).expect("failed to write witness script lockfiles");
+    assert!(artifact_dir.join("baseline-lockfile/Cargo.lock").is_file());
+    assert!(artifact_dir.join("current-lockfile/Cargo.lock").is_file());
 }
 
 #[test]

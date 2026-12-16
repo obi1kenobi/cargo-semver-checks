@@ -117,6 +117,7 @@ pub(super) fn execute_script(
         )
     })?;
 
+    // Use `check` because a cross-compiled witness may not run on the host.
     // Keep this invocation in sync with `INTERNAL_DRIVER` above, which
     // is recorded in retained witness artifact manifests for humans.
     let mut cmd = Command::new("cargo");
@@ -127,19 +128,9 @@ pub(super) fn execute_script(
     if let Some(build_target) = execution_config.build_target.as_deref() {
         cmd.arg("--target").arg(build_target);
     }
-    // `RUSTC_BOOTSTRAP=1` only unlocks `-Zscript`; it does not make stable Cargo
-    // behave like nightly Cargo. Cargo 1.94/1.95 changed the direct
-    // `cargo -Zscript <script.rs>` entrypoint to reload config from `CARGO_HOME`
-    // only (rust-lang/cargo#14749), and Cargo 1.96 restored script-relative
-    // config loading in rust-lang/cargo#16620. Until Rust/Cargo 1.96+, custom
-    // rustflags configured in local `.cargo/config.toml` files may therefore be
-    // ignored by the direct entrypoint depending on the toolchain version the
-    // user is running. Use `cargo -Zscript check --manifest-path <script.rs>`
-    // here instead of the direct entrypoint so witness checking does not depend
-    // on that version split and can validate cross-target witnesses without
-    // trying to run them. Keep the explicit `RUSTFLAGS` plumbing below so the
-    // witness sees the same effective build configuration as the semver query,
-    // including cfgs that came from rustdoc settings or user config.
+
+    // Pass `RUSTFLAGS` explicitly so the witness sees the same cfgs as the
+    // semver query, including those supplied through rustdoc settings.
     //
     // Unrelated lints in the witness or its dependencies must not affect whether
     // a breaking change is confirmed. Suppress them through rustflags so that
@@ -279,25 +270,9 @@ pub(super) fn retain_witness_error(
     }
 }
 
-/// Opportunistically generates explicit lockfiles for retained witness scripts.
-///
-/// Cargo's embedded-script `-Zlockfile-path` support arrived after Rust 1.93.
-/// Local verification showed that Cargo 1.91, 1.92, and 1.93 reject
-/// `cargo -Zscript -Zlockfile-path generate-lockfile --manifest-path <script.rs>`
-/// even with `RUSTC_BOOTSTRAP=1`, while Cargo 1.94+ accepts it. Callers should
-/// use this as an artifact-quality improvement only, not as a required part of
-/// witness execution semantics.
-///
-/// TODO: Make witness lockfiles unconditional once Rust 1.94 is the lowest
-/// supported version for cargo-semver-checks.
-pub(super) fn maybe_write_script_lockfiles(artifact_dir: &Path) -> Result<bool> {
-    if !internal_tool_info().supports_explicit_script_lockfiles {
-        return Ok(false);
-    }
-
+pub(super) fn write_script_lockfiles(artifact_dir: &Path) -> Result<()> {
     write_script_lockfile(artifact_dir, "baseline.rs", "baseline-lockfile/Cargo.lock")?;
-    write_script_lockfile(artifact_dir, "current.rs", "current-lockfile/Cargo.lock")?;
-    Ok(true)
+    write_script_lockfile(artifact_dir, "current.rs", "current-lockfile/Cargo.lock")
 }
 
 pub(super) fn final_run_root(target_dir: &Path, run_id: &str) -> PathBuf {
@@ -479,11 +454,8 @@ pub(super) fn build_run_manifest(
             let has_current_stdout = final_current_stdout_path.exists();
             let has_current_stderr = final_current_stderr_path.exists();
 
-            // Lockfiles are opportunistic: newer Cargo versions retain them for
-            // deterministic repro, older ones omit them entirely. Reflect that
-            // directly in the manifest by recording lockfile paths only when the
-            // files actually exist, and by making the reproduction command
-            // prefer the locked variant only in that case.
+            // We retain witness artifacts even when lockfile generation fails,
+            // so we may have both lockfiles, only the baseline lockfile, or neither.
             let baseline_lockfile_path = lockfile_path_if_present(
                 &final_artifact_dir,
                 &artifact_dir,
@@ -674,7 +646,6 @@ struct InternalToolInfo {
     cargo_version_output: String,
     rust_version: String,
     rustc_version_output: String,
-    supports_explicit_script_lockfiles: bool,
 }
 
 fn internal_tool_info() -> &'static InternalToolInfo {
@@ -683,36 +654,17 @@ fn internal_tool_info() -> &'static InternalToolInfo {
 }
 
 fn detect_internal_tool_info() -> InternalToolInfo {
-    let cargo_version_output = tool_version("cargo");
     let rustc_version_output = tool_version("rustc");
 
     InternalToolInfo {
-        supports_explicit_script_lockfiles: supports_explicit_script_lockfiles_from_output(
-            &cargo_version_output,
-        ),
-        rust_version: parsed_tool_release(&rustc_version_output)
+        cargo_version_output: tool_version("cargo"),
+        rust_version: rustc_version_output
+            .split_whitespace()
+            .nth(1)
             .unwrap_or("<unavailable>")
             .to_owned(),
-        cargo_version_output,
         rustc_version_output,
     }
-}
-
-#[cfg(test)]
-pub(super) fn supports_explicit_script_lockfiles() -> bool {
-    internal_tool_info().supports_explicit_script_lockfiles
-}
-
-pub(super) fn supports_explicit_script_lockfiles_from_output(version_output: &str) -> bool {
-    let Some(release) = parsed_tool_release(version_output) else {
-        return false;
-    };
-
-    let mut parts = release.split('.');
-    let major = parts.next().and_then(|value| value.parse::<u64>().ok());
-    let minor = parts.next().and_then(|value| value.parse::<u64>().ok());
-
-    matches!((major, minor), (Some(major), Some(minor)) if major > 1 || (major == 1 && minor >= 94))
 }
 
 fn tool_version(tool: &str) -> String {
@@ -724,13 +676,6 @@ fn tool_version(tool: &str) -> String {
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
         .filter(|version| !version.is_empty())
         .unwrap_or_else(|| format!("{tool} <unavailable>"))
-}
-
-fn parsed_tool_release(version_output: &str) -> Option<&str> {
-    version_output
-        .split_whitespace()
-        .nth(1)
-        .filter(|release| !release.is_empty())
 }
 
 fn write_script_lockfile(
