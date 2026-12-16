@@ -108,4 +108,8 @@ SemverQuery(
     },
     error_message: "A public type has stopped deriving one or more traits. This can break downstream code that depends on those types implementing those traits.",
     per_result_error_template: Some("type {{name}} no longer derives {{trait_name}}, in {{span_filename}}:{{span_begin_line}}"),
+    witness: (
+        hint_template: r#"fn requires_trait<T: ?Sized + {{join "::" trait_path}}>() {}
+requires_trait::<{{join "::" path}}>();"#,
+    ),
 )
