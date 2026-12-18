@@ -274,6 +274,113 @@ fn function_moved_default_features() {
     });
 }
 
+/// The `default` feature is just a feature named `default`, so it can be selected explicitly
+/// with `--features`, `--baseline-features`, and `--current-features`.
+///
+/// In `function_feature_changed/old`, `default = ["A"]` and feature `A` gates
+/// `moving_from_feature_A_to_feature_B()`. Every case below is paired with the same invocation
+/// without `default`, which produces the opposite outcome. This proves the result depends on
+/// `default` actually being enabled.
+#[test]
+fn function_moved_explicit_default_feature() {
+    let function_missing =
+        predicates::str::contains("--- failure function_missing: pub fn removed or renamed ---");
+    let moved_function = predicates::str::contains(
+        "function function_feature_changed::moving_from_feature_A_to_feature_B,",
+    );
+
+    // `--features default` enables `A` in both versions, so the function moving from
+    // feature `A` to feature `B` is reported, just like with `--default-features`.
+    CargoSemverChecks::new(
+        "test_crates/function_feature_changed/new/",
+        "test_crates/function_feature_changed/old/Cargo.toml",
+    )
+    .add_arg("--only-explicit-features")
+    .add_arg("--features")
+    .add_arg("default")
+    .run_all()
+    .into_iter()
+    .for_each(|a| {
+        a.failure()
+            .stdout(function_missing.clone())
+            .stdout(moved_function.clone());
+    });
+    // Without `default`, the function isn't present in either version.
+    CargoSemverChecks::new(
+        "test_crates/function_feature_changed/new/",
+        "test_crates/function_feature_changed/old/Cargo.toml",
+    )
+    .add_arg("--only-explicit-features")
+    .run_all()
+    .into_iter()
+    .for_each(|a| {
+        a.success();
+    });
+
+    // The remaining cases compare the `old` crate against itself,
+    // so the only difference between the versions is their feature selection.
+
+    // `--baseline-features default` enables `A` only in the baseline,
+    // so the function appears to be missing in the current version.
+    CargoSemverChecks::new(
+        "test_crates/function_feature_changed/old/",
+        "test_crates/function_feature_changed/old/Cargo.toml",
+    )
+    .add_arg("--only-explicit-features")
+    .add_arg("--baseline-features")
+    .add_arg("default")
+    .run_all()
+    .into_iter()
+    .for_each(|a| {
+        a.failure()
+            .stdout(function_missing.clone())
+            .stdout(moved_function.clone());
+    });
+    // Without `default`, the function isn't present in either version.
+    CargoSemverChecks::new(
+        "test_crates/function_feature_changed/old/",
+        "test_crates/function_feature_changed/old/Cargo.toml",
+    )
+    .add_arg("--only-explicit-features")
+    .run_all()
+    .into_iter()
+    .for_each(|a| {
+        a.success();
+    });
+
+    // `--current-features default` enables `A` in the current version,
+    // matching the baseline's explicitly-enabled `A`.
+    CargoSemverChecks::new(
+        "test_crates/function_feature_changed/old/",
+        "test_crates/function_feature_changed/old/Cargo.toml",
+    )
+    .add_arg("--only-explicit-features")
+    .add_arg("--baseline-features")
+    .add_arg("A")
+    .add_arg("--current-features")
+    .add_arg("default")
+    .run_all()
+    .into_iter()
+    .for_each(|a| {
+        a.success();
+    });
+    // Without `default`, the function is missing in the current version.
+    CargoSemverChecks::new(
+        "test_crates/function_feature_changed/old/",
+        "test_crates/function_feature_changed/old/Cargo.toml",
+    )
+    .add_arg("--only-explicit-features")
+    .add_arg("--baseline-features")
+    .add_arg("A")
+    .run_all()
+    .into_iter()
+    .for_each(|a| {
+        a.failure()
+            .stdout(function_missing.clone())
+            .stdout(moved_function.clone());
+    });
+}
+
 #[test]
 fn function_moved_heuristic_features() {
     CargoSemverChecks::new(
