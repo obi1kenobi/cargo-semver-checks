@@ -39,7 +39,7 @@ pub union ReprCRemovedNonPublicFields {
     b: i64,
 }
 
-// Shouldn't trigger any of the lints.
+// Shouldn't trigger the major lints, but triggers `union_pub_field_added`.
 pub union BecameReprC {
     pub a: [i32; 2],
     pub b: i64,
