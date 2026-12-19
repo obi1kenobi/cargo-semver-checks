@@ -266,6 +266,7 @@ fn print_triggered_lint(
 pub(super) struct CheckReleaseSettings {
     pub(super) release_type: Option<ReleaseType>,
     pub(super) rustdoc_indexing_mode: RustdocIndexingMode,
+    pub(super) skip_rustdoc_drop: bool,
 }
 
 pub(super) fn run_check_release(
@@ -280,6 +281,7 @@ pub(super) fn run_check_release(
     let CheckReleaseSettings {
         release_type,
         rustdoc_indexing_mode,
+        skip_rustdoc_drop,
     } = settings;
 
     let current_version = data_storage.current_crate().crate_version();
@@ -433,6 +435,12 @@ pub(super) fn run_check_release(
     };
 
     print_report(config, witness_generation, &report)?;
+    if skip_rustdoc_drop {
+        // The adapter only borrows the indexes. End that borrow before
+        // moving their owner into `forget`.
+        drop(adapter);
+        std::mem::forget(index_storage);
+    }
     Ok(PendingCrateReport {
         report,
         witness_run_report,

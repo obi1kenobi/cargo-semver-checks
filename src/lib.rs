@@ -441,6 +441,21 @@ impl Check {
     }
 
     pub fn check_release(&self, config: &mut GlobalConfig) -> anyhow::Result<Report> {
+        self.check_release_inner(config, false)
+    }
+
+    /// For the CLI, which exits immediately after handling the result.
+    /// Leaves the final crate's rustdoc data and indexes for the OS to reclaim.
+    #[doc(hidden)]
+    pub fn check_release_for_cli(&self, config: &mut GlobalConfig) -> anyhow::Result<Report> {
+        self.check_release_inner(config, true)
+    }
+
+    fn check_release_inner(
+        &self,
+        config: &mut GlobalConfig,
+        caller_will_exit: bool,
+    ) -> anyhow::Result<Report> {
         let generation_settings = data_generation::GenerationSettings {
             use_color: config.err_color_choice(),
             pass_through_stderr: config.is_verbose(),
@@ -600,11 +615,13 @@ note: skipped the following crates since they have no library target: {skipped}"
         let baseline_loader = self.get_rustdoc_generator(config, &self.baseline.source)?;
         let witness_target_dir = self.get_target_dir(&self.current.source)?;
 
+        let crate_count = crates_to_check.len();
         // Create a report for each crate.
         // We want to run all the checks, even if one returns `Err`.
         let all_outcomes: Vec<anyhow::Result<(String, PendingCrateReport)>> = crates_to_check
             .into_iter()
-            .map(|selected| {
+            .enumerate()
+            .map(|(index, selected)| {
                 let start = std::time::Instant::now();
                 let name = selected.current_crate_data.name.clone();
 
@@ -642,6 +659,10 @@ note: skipped the following crates since they have no library target: {skipped}"
                 )
                 .map_err(|err| log_terminal_error(config, err))?;
 
+                // Dropping the parsed crates and their indexes can take seconds.
+                // Only the CLI can rely on process exit to reclaim that memory,
+                // and earlier crates must free it for the rest of the workspace.
+                let skip_rustdoc_drop = caller_will_exit && index + 1 == crate_count;
                 let report = run_check_release(
                     config,
                     &data_storage,
@@ -649,11 +670,15 @@ note: skipped the following crates since they have no library target: {skipped}"
                     CheckReleaseSettings {
                         release_type: self.release_type,
                         rustdoc_indexing_mode: self.rustdoc_indexing_mode,
+                        skip_rustdoc_drop,
                     },
                     &selected.overrides,
                     &self.witness_generation,
                     witness_data,
                 )?;
+                if skip_rustdoc_drop {
+                    std::mem::forget(data_storage);
+                }
                 config.shell_status(
                     "Finished",
                     format_args!("[{:>8.3}s] {name}", start.elapsed().as_secs_f32()),

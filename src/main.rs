@@ -15,6 +15,24 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 #[allow(unsafe_code)]
 mod snapshot_tests;
 
+// Keep the target selection in sync with the dependency in Cargo.toml.
+#[cfg(all(
+    feature = "jemalloc",
+    any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(
+            target_os = "linux",
+            target_vendor = "unknown",
+            target_endian = "little",
+            target_abi = "",
+            any(target_arch = "aarch64", target_arch = "x86_64"),
+            any(target_env = "gnu", target_env = "musl"),
+        ),
+    )
+))]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 /// Exit code used when a completed check finds deny-level lint violations.
 const LINT_FAILURE_EXIT_CODE: i32 = 100;
 
@@ -198,7 +216,9 @@ fn main() {
 
     let check: cargo_semver_checks::Check = check_release.into();
 
-    let report = exit_on_error(config.is_error(), || check.check_release(&mut config));
+    let report = exit_on_error(config.is_error(), || {
+        check.check_release_for_cli(&mut config)
+    });
     std::process::exit(check_exit_code(&report));
 }
 

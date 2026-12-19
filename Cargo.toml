@@ -55,6 +55,29 @@ urlencoding = "2.1.3"
 cargo-config2 = "0.1.45"
 rand = "0.10.2"
 
+# Enable `jemalloc` for our Linux and Apple Silicon macOS release targets
+# (see `.github/workflows/build-binaries.yml`). Match the Linux vendor,
+# endianness and ABI too, since OS and architecture alone would include
+# unsupported targets such as `aarch64-unknown-linux-pauthtest`.
+#
+# On Intel macOS, `target_arch = "x86_64"` also matches `x86_64h-apple-darwin`,
+# which `jemalloc` rejects. `tikv-jemallocator` recommends skipping MSVC.
+#
+# On upgrades, use `rustc --print cfg --target <triple>` to identify all
+# matching targets, including those outside our release matrix. Keep
+# `src/main.rs` in sync. Verify that `tikv-jemallocator` defines
+# `ALIGNOF_MAX_ALIGN_T` for each architecture. In `tikv-jemalloc-sys`,
+# check `UNSUPPORTED_TARGETS` in `src/env.rs` and run `jemalloc/build-aux/config.sub`
+# on each triple after applying the `gnu_target()` translations from `build.rs`.
+#
+# For cross builds, verify that `configure/configure` sets `LG_PAGE` high enough
+# for the largest OS page size (at least 16 for ARM64 Linux's 64 KiB pages).
+# Otherwise `jemalloc` fails at startup.
+[target.'cfg(any(all(target_os = "macos", target_arch = "aarch64"), all(target_os = "linux", target_vendor = "unknown", target_endian = "little", target_abi = "", any(target_arch = "aarch64", target_arch = "x86_64"), any(target_env = "gnu", target_env = "musl"))))'.dependencies]
+# The CLI doesn't need `background_threads_runtime_support`, the allocator's
+# only default feature in this version. Enabling it triggers a build warning on musl.
+tikv-jemallocator = { version = "0.7", optional = true, default-features = false }
+
 [dev-dependencies]
 assert_cmd = "2.0"
 similar-asserts = { version = "2.0.0", features = ["serde"] }
@@ -87,7 +110,11 @@ lto = true
 codegen-units = 1
 
 [features]
-default = []
+default = ["jemalloc"]
+# Only the CLI sets the global allocator, but Cargo allows just one package
+# with `links = "jemalloc"` in the dependency graph. Library users can disable
+# default features if their application needs a different jemalloc binding.
+jemalloc = ["dep:tikv-jemallocator"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.{ archive-format }"
