@@ -24,9 +24,9 @@ mod tests;
 
 use artifacts::{
     build_run_manifest, classify_execution_outcome, execute_script, final_artifact_relative_dir,
-    final_run_root, maybe_write_script_lockfiles, retain_witness_error, temp_run_root,
-    write_canonical_witness_script, write_executed_script_variants, write_execution_logs,
-    write_query_result_file,
+    final_run_root, retain_witness_error, temp_run_root, write_canonical_witness_script,
+    write_executed_script_variants, write_execution_logs, write_query_result_file,
+    write_script_lockfiles,
 };
 #[cfg(test)]
 use script::{
@@ -478,7 +478,9 @@ pub(crate) fn finalize_retained_artifacts(
                     },
                 )?;
 
-                let _ = maybe_write_script_lockfiles(&final_artifact_dir);
+                // Keep the diagnostic logs and manifest even if witness generation
+                // failed before it could write the scripts or resolve their dependencies.
+                let _ = write_script_lockfiles(&final_artifact_dir);
             }
         }
 
