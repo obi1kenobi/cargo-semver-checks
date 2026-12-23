@@ -35,16 +35,17 @@ impl DataStorage {
 
 impl DataStorage {
     pub(crate) fn create_indexes(&self, mode: RustdocIndexingMode) -> IndexStorage<'_> {
-        let (current_crate, baseline_crate) = match mode {
-            RustdocIndexingMode::Ordinary => (
-                VersionedIndex::from_storage(&self.current),
-                VersionedIndex::from_storage(&self.baseline),
-            ),
-            RustdocIndexingMode::StabilityAware => (
-                VersionedIndex::from_rust_std_component_storage(&self.current),
-                VersionedIndex::from_rust_std_component_storage(&self.baseline),
-            ),
+        let create_index = match mode {
+            RustdocIndexingMode::Ordinary => VersionedIndex::from_storage,
+            RustdocIndexingMode::StabilityAware => VersionedIndex::from_rust_std_component_storage,
         };
+
+        // Even when the adapter indexes a crate in parallel, it may leave workers idle.
+        // `rayon::join` lets those workers help index the other crate.
+        let (current_crate, baseline_crate) = rayon::join(
+            || create_index(&self.current),
+            || create_index(&self.baseline),
+        );
 
         IndexStorage {
             current_crate,
