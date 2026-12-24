@@ -421,14 +421,19 @@ expected output files to include the new items, and you can get back on track.
 
 ### Ensuring Rust and other requirements are installed
 
-To run `cargo-semver-checks`, you will of course need to
-[install Rust itself](https://doc.rust-lang.org/book/ch01-01-installation.html#installation). But without
-a linker, you will still get build errors. So be sure you also
-add the appropriate build prerequisites for your platform:
-[`build-essential`](https://packages.ubuntu.com/jammy/build-essential) (Ubuntu/Debian),
-[`base-devel`](https://archlinux.org/packages/core/any/base-devel/) (Arch),
-[the Xcode CLI tools](https://developer.apple.com/download/all/?q=command%20line%20tools) (macOS),
-or the [MSVC prerequisites](https://rust-lang.github.io/rustup/installation/windows-msvc.html) (Windows).
+[Install Rust](https://doc.rust-lang.org/book/ch01-01-installation.html#installation)
+and the build tools for your platform.
+
+- On Debian or Ubuntu, run `sudo apt install build-essential`.
+- On Arch Linux, run `sudo pacman -S base-devel`.
+- On macOS, run `xcode-select --install` to install the
+  [Command Line Tools for Xcode](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools).
+- On Windows, follow [Rust's MSVC setup instructions](https://rust-lang.github.io/rustup/installation/windows-msvc.html).
+
+On Linux and macOS, native dependencies such as AWS-LC need a C toolchain
+with system headers, an assembler, an archiver, and a linker.
+The default build also uses `make` to compile `jemalloc` for our Linux release targets
+(x86-64 and ARM64) and Macs with Apple silicon.
 
 ### Running required automation scripts
 
