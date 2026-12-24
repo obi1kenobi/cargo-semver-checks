@@ -314,9 +314,10 @@ jobs:
         # in order to serve their test purpose.
         #
         # `xargs` stops immediately on exit 255, to make the problematic crate easier to spot.
-        # We `cd` into the directory before running `cargo`, because crates like
-        # `test_crates/crate_level_config_in_workspace/test-pkg/Cargo.toml` only pass `cargo check`
-        # when that command is run from inside their directory due to their `.cargo/config.toml`.
+        #
+        # Use `cd` to match a local `cargo check` in each manifest's directory.
+        # With `--manifest-path` alone, Cargo would start looking for configuration
+        # at the repository root.
         run: |
           find test_crates/ \
             -path 'test_crates/manifest_tests/workspace_baseline_compile_error/*' -prune -o \
@@ -325,7 +326,7 @@ jobs:
             -path 'test_crates/broken_rustdoc/*' -prune -o \
             -type f -name 'Cargo.toml' \
             -print0 | \
-          xargs -0 -n1 -I{} sh -c 'set -x; cd "$(dirname "$1")" && cargo +nightly check || exit 255' _ "{}"
+          xargs -0 -I{} sh -c 'set -x; cd "$(dirname "$1")" && cargo +nightly check || exit 255' _ "{}"
 
   check-test-crate-lockfiles:
     name: Ensure test crates have no Cargo.lock
