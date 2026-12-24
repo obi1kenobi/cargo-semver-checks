@@ -23,6 +23,27 @@ pub struct BecomesExhaustivePlain {
     pub a: i32,
 }
 
+// Exhaustive, but the private field prevents construction outside this crate.
+pub struct PrivateFieldBecomesPlain {
+    pub a: i32,
+    b: usize,
+}
+
+pub struct PrivateFieldBecomesUnit;
+
+// A `pub(crate)` field prevents construction outside this crate too.
+pub struct RestrictedFieldBecomesPlain {
+    pub a: i32,
+    pub(crate) b: usize,
+}
+
+// The positional field is gone even if the struct also becomes `#[non_exhaustive]`.
+#[non_exhaustive]
+pub struct PrivateFieldBecomesNonExhaustivePlain {
+    pub a: i32,
+    b: usize,
+}
+
 mod private {
     // Only `ReexportedBecomesPlain` should be reported. Each alias is hidden in one version.
     #[non_exhaustive]
@@ -55,9 +76,22 @@ pub struct ExhaustiveBecomesPlain {
     pub a: i32,
 }
 
+// All fields are pub, so the struct was constructible despite the `#[doc(hidden)]` field.
+// This is also covered by `tuple_struct_to_plain_struct`.
+pub struct ExhaustiveDocHiddenFieldBecomesPlain {
+    pub a: i32,
+    #[doc(hidden)]
+    pub b: usize,
+}
+
 // No pub fields, so downstream code had no field to access.
 #[non_exhaustive]
 pub struct PrivateFieldsBecomesPlain {
+    a: i32,
+    pub(crate) b: usize,
+}
+
+pub struct ExhaustivePrivateFieldsBecomesPlain {
     a: i32,
     pub(crate) b: usize,
 }

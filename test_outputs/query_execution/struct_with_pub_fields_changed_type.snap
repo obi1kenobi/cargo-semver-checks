@@ -2,16 +2,16 @@
 source: src/query.rs
 ---
 {
-  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+  "./test_crates/non_constructible_tuple_struct_changed_kind/": [
     {
       "current_typename": String("Enum"),
       "name": String("BecomesEnum"),
       "path": List([
-        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("non_constructible_tuple_struct_changed_kind"),
         String("BecomesEnum"),
       ]),
-      "span_begin_line": Uint64(106),
-      "span_end_line": Uint64(108),
+      "span_begin_line": Uint64(140),
+      "span_end_line": Uint64(142),
       "span_filename": String("src/lib.rs"),
       "struct_type": String("tuple"),
       "struct_typename": String("Struct"),

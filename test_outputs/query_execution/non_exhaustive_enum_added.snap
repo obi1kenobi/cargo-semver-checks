@@ -38,6 +38,18 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/non_constructible_tuple_struct_changed_kind/": [
+    {
+      "name": String("BecomesEnum"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("BecomesEnum"),
+      ]),
+      "span_begin_line": Uint64(140),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/non_exhaustive_enum_added/": [
     {
       "name": String("NonExhaustiveEnum"),
@@ -46,18 +58,6 @@ source: src/query.rs
         String("NonExhaustiveEnum"),
       ]),
       "span_begin_line": Uint64(20),
-      "span_filename": String("src/lib.rs"),
-      "visibility_limit": String("public"),
-    },
-  ],
-  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
-    {
-      "name": String("BecomesEnum"),
-      "path": List([
-        String("non_exhaustive_tuple_struct_changed_kind"),
-        String("BecomesEnum"),
-      ]),
-      "span_begin_line": Uint64(106),
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },

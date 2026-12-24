@@ -1,10 +1,10 @@
 SemverQuery(
-    id: "non_exhaustive_tuple_struct_changed_kind",
-    human_readable_name: "#[non_exhaustive] tuple struct changed kind",
-    description: "A #[non_exhaustive] pub tuple struct with at least one pub field changed kind.",
+    id: "non_constructible_tuple_struct_changed_kind",
+    human_readable_name: "non-constructible tuple struct changed kind",
+    description: "A pub tuple struct that could not be constructed externally, but had at least one pub field, changed kind.",
     required_update: Major,
     lint_level: Deny,
-    reference_link: Some("https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute"),
+    reference_link: Some("https://doc.rust-lang.org/cargo/reference/semver.html#struct-tuple-normal-with-private"),
     query: r#"
     {
         CrateDiff {
@@ -14,18 +14,14 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         struct_type @filter(op: "=", value: ["$tuple"])
 
-                        # Exhaustive constructible tuple structs changing to plain structs
-                        # are covered by `tuple_struct_to_plain_struct`.
-                        # A `#[non_exhaustive]` tuple struct can't be constructed or matched
-                        # with a tuple pattern downstream, but its pub fields are still usable
-                        # via `value.0` and `S { 0: x, .. }`.
-                        attrs @filter(op: "contains", value: ["$non_exhaustive"])
-
                         importable_path {
                             path @output @tag
                             public_api @filter(op: "=", value: ["$true"])
                         }
 
+                        # Even if the struct can't be constructed or matched with a tuple pattern
+                        # downstream, its pub fields are still usable via `value.0`
+                        # and `S { 0: x, .. }`.
                         field @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
                             pub_field_names: name @output
                             visibility_limit @filter(op: "=", value: ["$public"])
@@ -55,6 +51,30 @@ SemverQuery(
                     }
                 }
             }
+
+            # Exclude structs that were externally constructible: exhaustive, with only pub fields.
+            # Those changing to plain structs are covered by `tuple_struct_to_plain_struct`.
+            #
+            # A struct isn't externally constructible if it is `#[non_exhaustive]` *or* has
+            # a non-pub field. Trustfall doesn't have an "or" operator, so we check that
+            # there is no baseline struct at this path for which neither is true.
+            baseline @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                item {
+                    ... on Struct {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
+
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            visibility_limit @filter(op: "!=", value: ["$public"])
+                        }
+                    }
+                }
+            }
         }
     }"#,
     arguments: {
@@ -64,7 +84,7 @@ SemverQuery(
         "true": true,
         "zero": 0,
     },
-    error_message: "A #[non_exhaustive] pub tuple struct with at least one pub field is no longer a tuple struct, breaking access to its pub fields.",
+    error_message: "A pub tuple struct with at least one pub field is no longer a tuple struct. It could not be constructed outside its crate, but this change breaks access to its pub fields.",
     per_result_error_template: Some(r#"struct {{join "::" path}} became a {{new_struct_type}} struct in {{span_filename}}:{{span_begin_line}}"#),
     witness: (
         hint_template: r#"let {{join "::" path}} { {{lookup pub_field_names 0}}: _, .. } = value;"#,

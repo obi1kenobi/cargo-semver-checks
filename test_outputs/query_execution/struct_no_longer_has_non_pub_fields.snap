@@ -2,6 +2,19 @@
 source: src/query.rs
 ---
 {
+  "./test_crates/non_constructible_tuple_struct_changed_kind/": [
+    {
+      "name": String("PrivateFieldBecomesUnit"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("PrivateFieldBecomesUnit"),
+      ]),
+      "span_begin_line": Uint64(32),
+      "span_end_line": Uint64(32),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/struct_no_longer_has_non_pub_fields/": [
     {
       "name": String("MyStruct"),

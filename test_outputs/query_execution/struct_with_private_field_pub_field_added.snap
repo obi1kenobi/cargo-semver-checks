@@ -26,6 +26,41 @@ source: src/query.rs
       "struct_type": String("tuple"),
     },
   ],
+  "./test_crates/non_constructible_tuple_struct_changed_kind/": [
+    {
+      "field_name": String("a"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("PrivateFieldBecomesPlain"),
+      ]),
+      "span_begin_line": Uint64(28),
+      "span_end_line": Uint64(28),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("a"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("RestrictedFieldBecomesPlain"),
+      ]),
+      "span_begin_line": Uint64(36),
+      "span_end_line": Uint64(36),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+    {
+      "field_name": String("a"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("PrivateFieldBecomesNonExhaustivePlain"),
+      ]),
+      "span_begin_line": Uint64(43),
+      "span_end_line": Uint64(43),
+      "span_filename": String("src/lib.rs"),
+      "struct_type": String("plain"),
+    },
+  ],
   "./test_crates/non_exhaustive_struct_pub_field_added/": [
     {
       "field_name": String("added"),

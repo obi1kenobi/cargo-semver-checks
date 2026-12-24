@@ -28,15 +28,26 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
-  "./test_crates/non_exhaustive_tuple_struct_changed_kind/": [
+  "./test_crates/non_constructible_tuple_struct_changed_kind/": [
     {
       "name": String("ExhaustiveBecomesPlain"),
       "path": List([
-        String("non_exhaustive_tuple_struct_changed_kind"),
+        String("non_constructible_tuple_struct_changed_kind"),
         String("ExhaustiveBecomesPlain"),
       ]),
-      "span_begin_line": Uint64(54),
-      "span_end_line": Uint64(56),
+      "span_begin_line": Uint64(75),
+      "span_end_line": Uint64(77),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+    {
+      "name": String("ExhaustiveDocHiddenFieldBecomesPlain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("ExhaustiveDocHiddenFieldBecomesPlain"),
+      ]),
+      "span_begin_line": Uint64(81),
+      "span_end_line": Uint64(85),
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },

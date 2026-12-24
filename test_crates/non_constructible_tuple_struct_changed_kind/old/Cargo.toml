@@ -1,6 +1,6 @@
 [package]
 publish = false
-name = "non_exhaustive_tuple_struct_changed_kind"
+name = "non_constructible_tuple_struct_changed_kind"
 version = "0.1.0"
 edition = "2024"
 
