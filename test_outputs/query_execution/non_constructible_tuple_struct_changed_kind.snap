@@ -1,0 +1,157 @@
+---
+source: src/query.rs
+---
+{
+  "./test_crates/non_constructible_tuple_struct_changed_kind/": [
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("BecomesPlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+        String("1"),
+      ]),
+      "span_begin_line": Uint64(6),
+      "span_end_line": Uint64(9),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("unit"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("BecomesUnit"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(12),
+      "span_end_line": Uint64(12),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("MixedVisibilityBecomesPlain"),
+      ]),
+      "pub_field_names": List([
+        String("1"),
+      ]),
+      "span_begin_line": Uint64(16),
+      "span_end_line": Uint64(19),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("BecomesExhaustivePlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(22),
+      "span_end_line": Uint64(24),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("PrivateFieldBecomesPlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(27),
+      "span_end_line": Uint64(30),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("unit"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("PrivateFieldBecomesUnit"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(32),
+      "span_end_line": Uint64(32),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("RestrictedFieldBecomesPlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(35),
+      "span_end_line": Uint64(38),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("PrivateFieldBecomesNonExhaustivePlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(42),
+      "span_end_line": Uint64(45),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_constructible_tuple_struct_changed_kind"),
+        String("ReexportedBecomesPlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(50),
+      "span_end_line": Uint64(52),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
+  "./test_crates/non_exhaustive_struct_pub_field_added/": [
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("non_exhaustive_struct_pub_field_added"),
+        String("TupleToPlain"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+      ]),
+      "span_begin_line": Uint64(38),
+      "span_end_line": Uint64(40),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
+  "./test_crates/tuple_struct_to_plain_struct/": [
+    {
+      "new_struct_type": String("plain"),
+      "path": List([
+        String("tuple_struct_to_plain_struct"),
+        String("TupleToPlainStructNonExhaustive"),
+      ]),
+      "pub_field_names": List([
+        String("0"),
+        String("1"),
+        String("2"),
+      ]),
+      "span_begin_line": Uint64(19),
+      "span_end_line": Uint64(23),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
+}
