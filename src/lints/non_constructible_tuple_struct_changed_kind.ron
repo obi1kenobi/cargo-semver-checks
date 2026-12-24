@@ -1,10 +1,10 @@
 SemverQuery(
     id: "non_constructible_tuple_struct_changed_kind",
     human_readable_name: "non-constructible tuple struct changed kind",
-    description: "A pub tuple struct that could not be constructed externally, but had at least one pub field, changed kind.",
+    description: "A public tuple struct became a plain or unit struct, breaking access to its public positional fields.",
     required_update: Major,
     lint_level: Deny,
-    reference_link: Some("https://doc.rust-lang.org/cargo/reference/semver.html#struct-tuple-normal-with-private"),
+    reference_link: Some("https://doc.rust-lang.org/cargo/reference/semver.html#item-remove"),
     query: r#"
     {
         CrateDiff {
@@ -84,7 +84,7 @@ SemverQuery(
         "true": true,
         "zero": 0,
     },
-    error_message: "A pub tuple struct with at least one pub field is no longer a tuple struct. It could not be constructed outside its crate, but this change breaks access to its pub fields.",
+    error_message: "A public tuple struct with at least one pub field became a plain or unit struct. Downstream code that accessed or destructured its public positional fields will break.",
     per_result_error_template: Some(r#"struct {{join "::" path}} became a {{new_struct_type}} struct in {{span_filename}}:{{span_begin_line}}"#),
     witness: (
         hint_template: r#"let {{join "::" path}} { {{lookup pub_field_names 0}}: _, .. } = value;"#,
