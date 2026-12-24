@@ -363,7 +363,7 @@ jobs:
         #            Update the `upload-prebuilt-test-rustdocs` matrix too, and check
         #            that `cross-version-caching` still uses two supported toolchains
         #            with different rustdoc JSON formats.
-        toolchain: ["1.98", "1.99", "stable", "beta"]
+        toolchain: ["1.98", "1.99", "1.100", "stable", "beta"]
         experimental: [false]
         include:
           - toolchain: "nightly"
@@ -2441,7 +2441,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        toolchain: ["1.98", "1.99", "stable"]
+        toolchain: ["1.98", "1.99", "1.100", "stable"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
