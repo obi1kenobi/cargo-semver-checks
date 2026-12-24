@@ -1143,11 +1143,6 @@ impl RustdocFromRegistry {
             );
         }
 
-        // reqwest uses rustls-no-provider; install a ring provider once if needed.
-        if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        }
-
         let index = tame_index::SparseIndex::new(tame_index::IndexLocation::new(index_url))
             .context("failed to open crates.io sparse index")?;
         let client = reqwest::blocking::Client::builder()

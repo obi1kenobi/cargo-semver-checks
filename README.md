@@ -549,11 +549,7 @@ This section documents common issues and the best ways to resolve them.
 
 **Recommendation**: use [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall) to download a prebuilt binary if one is available for your platform, rather than compiling from scratch.
 
-Specific errors and their resolutions:
-- ["error: failed to run custom build command for `libz-ng-sys vX.Y.Z`"](https://github.com/obi1kenobi/cargo-semver-checks/issues/841)
-  - **Preferred resolution**: use a prebuilt binary to avoid this problem entirely.
-  - This error is caused by missing `cmake` on your system, which is required by a transitive dependency of `cargo-semver-checks`. `cargo` does not currently offer a mechanism for such a binary dependency to be declared as required, nor automatically installed when needed.
-  - You can usually install it via a command like `apt install cmake` or `brew install cmake`, depending on your platform.
+If you build from source, install the [build tools for your platform](https://github.com/obi1kenobi/cargo-semver-checks/blob/main/CONTRIBUTING.md#ensuring-rust-and-other-requirements-are-installed).
 
 ***
 
