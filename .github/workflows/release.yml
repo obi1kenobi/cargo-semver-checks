@@ -62,7 +62,11 @@ jobs:
           git check-ref-format "refs/tags/$PUBLISH_TAG"
 
       - name: Verify package
-        run: cargo publish --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" --dry-run --locked
+        # Match the publish job's Cargo configuration. The Rust setup action
+        # sets a toolchain override only for the checkout, so both commands
+        # select `+stable` explicitly when running outside it.
+        working-directory: ${{ runner.temp }}
+        run: cargo +stable publish --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" --dry-run --locked
 
   # Package verification compiles the crate, so keep it outside this credentialed job.
   publish:
