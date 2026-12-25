@@ -199,4 +199,16 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/union_pub_field_added/": [
+    {
+      "name": String("NewUnion"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("NewUnion"),
+      ]),
+      "span_begin_line": Uint64(116),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
 }

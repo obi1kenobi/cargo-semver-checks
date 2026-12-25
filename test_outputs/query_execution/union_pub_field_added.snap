@@ -1,0 +1,101 @@
+---
+source: src/query.rs
+---
+{
+  "./test_crates/union_field_added/": [
+    {
+      "field_name": String("c"),
+      "path": List([
+        String("union_field_added"),
+        String("BecameReprC"),
+      ]),
+      "span_begin_line": Uint64(52),
+      "span_end_line": Uint64(52),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
+  "./test_crates/union_field_missing/": [
+    {
+      "field_name": String("f3"),
+      "path": List([
+        String("union_field_missing"),
+        String("PubUnionPubFieldRenamed"),
+      ]),
+      "span_begin_line": Uint64(16),
+      "span_end_line": Uint64(16),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
+  "./test_crates/union_pub_field_added/": [
+    {
+      "field_name": String("c"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("PlainUnion"),
+      ]),
+      "span_begin_line": Uint64(7),
+      "span_end_line": Uint64(7),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "field_name": String("c"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("UnionWithPrivateField"),
+      ]),
+      "span_begin_line": Uint64(14),
+      "span_end_line": Uint64(14),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "field_name": String("b"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("TwoFieldsAdded"),
+      ]),
+      "span_begin_line": Uint64(20),
+      "span_end_line": Uint64(20),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "field_name": String("c"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("TwoFieldsAdded"),
+      ]),
+      "span_begin_line": Uint64(21),
+      "span_end_line": Uint64(21),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "field_name": String("c"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("BecameReprC"),
+      ]),
+      "span_begin_line": Uint64(29),
+      "span_end_line": Uint64(29),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "field_name": String("b"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("ReprAlignOnly"),
+      ]),
+      "span_begin_line": Uint64(36),
+      "span_end_line": Uint64(36),
+      "span_filename": String("src/lib.rs"),
+    },
+    {
+      "field_name": String("b"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("Reexported"),
+      ]),
+      "span_begin_line": Uint64(43),
+      "span_end_line": Uint64(43),
+      "span_filename": String("src/lib.rs"),
+    },
+  ],
+}
