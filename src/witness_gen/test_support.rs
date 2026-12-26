@@ -246,7 +246,8 @@ pub(super) fn make_test_data_storage(
             generation_settings,
             &mut callbacks,
         )
-        .expect("failed to resolve baseline rustdoc data for witness test");
+        .expect("failed to resolve baseline rustdoc data for witness test")
+        .storage;
     let current_storage = current_request
         .resolve(
             target_dir,
@@ -254,6 +255,7 @@ pub(super) fn make_test_data_storage(
             generation_settings,
             &mut callbacks,
         )
-        .expect("failed to resolve current rustdoc data for witness test");
+        .expect("failed to resolve current rustdoc data for witness test")
+        .storage;
     DataStorage::new(current_storage, baseline_storage)
 }
