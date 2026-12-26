@@ -54,6 +54,21 @@ impl RequestKind<'_> {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct LoadedRustdoc {
+    pub(crate) storage: VersionedStorage,
+    pub(crate) from_cache: bool,
+}
+
+impl LoadedRustdoc {
+    pub(crate) fn new(storage: VersionedStorage, from_cache: bool) -> Self {
+        Self {
+            storage,
+            from_cache,
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) enum CacheSettings<T> {
@@ -314,7 +329,7 @@ impl<'a> CrateDataRequest<'a> {
         cache_settings: CacheSettings<&'a Path>,
         generation_settings: GenerationSettings,
         callbacks: &'slf mut dyn ProgressCallbacks<'slf>,
-    ) -> Result<VersionedStorage, TerminalError> {
+    ) -> Result<LoadedRustdoc, TerminalError> {
         let version = self
             .kind
             .version()
@@ -357,7 +372,7 @@ impl<'a> CrateDataRequest<'a> {
                             ) {
                                 Ok(data) => {
                                     callbacks.parse_rustdoc_success(true);
-                                    return Ok(data);
+                                    return Ok(LoadedRustdoc::new(data, true));
                                 }
                                 Err(e) => {
                                     callbacks.non_fatal_error(
@@ -440,7 +455,7 @@ impl<'a> CrateDataRequest<'a> {
             }
         }
 
-        Ok(data)
+        Ok(LoadedRustdoc::new(data, false))
     }
 
     /// A path-safe unique identifier for the placeholder build directory.
