@@ -9,8 +9,6 @@ fi
 # Script requirements:
 # - curl
 # - jq
-# - sort with `-V` flag, available in `coreutils-7`
-#   On macOS this may require `brew install coreutils`.
 
 # Fail on first error, on undefined variables, and on failures in pipelines.
 set -euo pipefail
@@ -25,28 +23,22 @@ CURRENT_VERSION="$(./scripts/get_current_version.sh "$CRATE_NAME")" || \
     (echo >&2 "No crate named $CRATE_NAME found in workspace."; exit 1)
 echo >&2 "Crate $CRATE_NAME current version: $CURRENT_VERSION"
 
-# The leading whitespace is important! With it, we know that every version is both
-# preceded by and followed by whitespace. We use this fact to avoid matching
-# on substrings of versions.
-EXISTING_VERSIONS="
-$( \
-    curl \
-        -A "cargo-semver-checks is_version_already_uploaded.sh (https://github.com/obi1kenobi/cargo-semver-checks/)" \
-        2>/dev/null "https://crates.io/api/v1/crates/$CRATE_NAME" | \
-    jq --exit-status -r .versions[].num \
-)"
-echo >&2 -e "Versions on crates.io:$EXISTING_VERSIONS\n"
+# CI reserves exit code 7 for published versions, but `curl` also returns 7
+# when it cannot connect. Map transfer failures to exit code 1.
+HTTP_STATUS="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+    -A "cargo-semver-checks is_version_already_uploaded.sh (https://github.com/obi1kenobi/cargo-semver-checks/)" \
+    "https://crates.io/api/v1/crates/$CRATE_NAME/$CURRENT_VERSION")" || exit 1
 
-# Use version sort (sort -V) to get all versions in ascending order, then use grep to:
-# - grab the first line that matches the current version (--max-count=1)
-# - only match full lines (--line-regexp)
-OUTPUT="$( \
-    echo -e "$EXISTING_VERSIONS" | \
-    sort -V | \
-    grep --line-regexp --max-count=1 "$CURRENT_VERSION" || true
-)"
-
-if [[ "$OUTPUT" == "$CURRENT_VERSION" ]]; then
-    echo >&2 "The current version $CURRENT_VERSION is already on crates.io"
-    exit 7
-fi
+case "$HTTP_STATUS" in
+    200)
+        echo >&2 "The current version $CURRENT_VERSION is already on crates.io"
+        exit 7
+        ;;
+    404)
+        exit 0
+        ;;
+    *)
+        echo >&2 "Unexpected HTTP status $HTTP_STATUS from crates.io"
+        exit 1
+        ;;
+esac
