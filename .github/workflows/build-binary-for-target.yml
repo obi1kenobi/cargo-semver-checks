@@ -1,0 +1,67 @@
+name: Build binary for one target
+
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        description: The caller must validate this commit against the default branch's build-script policy.
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      build-runner:
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  RUST_BACKTRACE: 1
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Build and package
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.build-runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source-sha }}
+          persist-credentials: false
+
+      - name: Install rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: stable
+          rustflags: ""
+          build-warnings: ""
+          cache: false
+
+      - name: Build and package binary
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        with:
+          bin: cargo-semver-checks
+          target: ${{ inputs.target }}
+          locked: true
+          tar: all
+          zip: windows
+          dry-run: true
+          dry-run-intended: true
+        env:
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+          CARGO_PROFILE_RELEASE_LTO: true
+
+      - name: Upload packaged binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ inputs.target }}
+          path: |
+            cargo-semver-checks-${{ inputs.target }}.tar.gz
+            cargo-semver-checks-${{ inputs.target }}.zip
+          retention-days: 1
+          if-no-files-found: error
