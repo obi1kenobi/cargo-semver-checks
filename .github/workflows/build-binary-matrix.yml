@@ -1,0 +1,40 @@
+name: Build binary matrix
+
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        description: Full commit SHA that the caller validated against the default branch's build-script policy.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  build-binary:
+    name: ${{ matrix.target }}
+    permissions:
+      contents: read
+    strategy:
+      # When adding or removing targets, update `expected_assets` in `release.yml`.
+      # Each `binary-<target>` artifact must contain `cargo-semver-checks-<target>.tar.gz`
+      # and, for Windows targets, `cargo-semver-checks-<target>.zip`.
+      matrix:
+        include:
+          - target: aarch64-unknown-linux-gnu
+          - target: aarch64-unknown-linux-musl
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-unknown-linux-gnu
+          - target: x86_64-unknown-linux-musl
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+    uses: ./.github/workflows/build-binary-for-target.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      target: ${{ matrix.target }}
+      build-runner: ${{ matrix.os || 'ubuntu-22.04' }}
