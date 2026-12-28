@@ -32,15 +32,31 @@ jobs:
       TARGET_BRANCH: ${{ inputs.branch }}
       BRANCH_NAME: auto/update_snapshots_${{ inputs.branch }}
     steps:
-      - name: Validate target branch
+      - name: Validate the workflow and target branches
+        id: branches
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          # The job's `if` skips unrelated refs before a runner starts.
+          # It ignores case, so check the exact branch name here.
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "Expected workflow ref refs/heads/$DEFAULT_BRANCH, got $GITHUB_REF." >&2
+            exit 1
+          fi
+
           if [[ "$TARGET_BRANCH" == -* || "$TARGET_BRANCH" == refs/* ]]; then
             echo "Expected a branch name, not a ref: $TARGET_BRANCH" >&2
             exit 1
           fi
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           git check-ref-format "refs/heads/$BRANCH_NAME"
+
+          if [ "$TARGET_BRANCH" = "$DEFAULT_BRANCH" ]; then
+            echo "target_matches_default_exactly=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "target_matches_default_exactly=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # Preserve the policy from the trusted workflow ref before the selected
       # branch replaces the worktree. The selected branch must not define its own policy.
@@ -128,9 +144,11 @@ jobs:
       - name: Save test rustdocs from the default branch
         # workflow_dispatch cache writes use the workflow ref's cache scope, which is
         # the default branch here. Only let a default-branch checkout populate it.
+        # The comparison with `inputs.branch` ignores case, so require the exact match too.
         if: >-
           steps.cache-test-rustdocs.outputs.cache-hit != 'true' &&
-          inputs.branch == github.event.repository.default_branch
+          inputs.branch == github.event.repository.default_branch &&
+          steps.branches.outputs.target_matches_default_exactly == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: localdata/test_data/
