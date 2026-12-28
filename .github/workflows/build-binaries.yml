@@ -8,14 +8,18 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      rehearsal-branch:
+        description: For a rehearsal, run the workflow from the default branch and enter the branch to build here.
+        type: string
       publish-tag:
-        required: true
+        description: Leave blank for rehearsals. Otherwise, build this tag and upload the binaries to its GitHub release.
         type: string
 
 permissions: {}
 
 concurrency:
-  group: build-binaries
+  # A new run can replace a pending run in the same group.
+  group: ${{ inputs.publish-tag && !inputs.rehearsal-branch && 'build-binaries' || 'rehearse-binaries' }}
 
 env:
   RUST_BACKTRACE: 1
@@ -34,6 +38,24 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
     steps:
+      - name: Select the source to build
+        id: select
+        env:
+          REHEARSAL_BRANCH: ${{ inputs.rehearsal-branch }}
+          PUBLISH_TAG: ${{ inputs.publish-tag }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$REHEARSAL_BRANCH" && -z "$PUBLISH_TAG" ]]; then
+            ref="refs/heads/$REHEARSAL_BRANCH"
+          elif [[ -n "$PUBLISH_TAG" && -z "$REHEARSAL_BRANCH" ]]; then
+            ref="refs/tags/$PUBLISH_TAG"
+          else
+            echo "Specify exactly one of rehearsal-branch and publish-tag." >&2
+            exit 1
+          fi
+          git check-ref-format "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Checkout the trusted build-script policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,24 +70,25 @@ jobs:
           cp -- .github/build-script-exceptions.txt "$policy_dir/"
           cp -- .github/scripts/check_build_scripts.py "$policy_dir/"
 
-      - name: Checkout the release tag without credentials
+      - name: Checkout the selected source without credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.publish-tag }}
+          ref: ${{ steps.select.outputs.ref }}
           persist-credentials: false
 
-      - name: Record and validate the release source
+      - name: Record and validate the selected source
         id: source
         run: |
           set -euo pipefail
           policy_dir="$RUNNER_TEMP/trusted-build-script-policy"
-          # The release tag may omit scripts approved by the current policy.
+          # The selected source may omit scripts approved by the current policy.
           # Allow absence only; present scripts still require an exact path and digest.
           python3 "$policy_dir/check_build_scripts.py" \
             --repository "$GITHUB_WORKSPACE" \
             --exceptions "$policy_dir/build-script-exceptions.txt" \
             --allow-missing-approved-build-scripts
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sha=$(git rev-parse --verify HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   build-binary:
     name: Build ${{ matrix.target }}
@@ -109,7 +132,6 @@ jobs:
         with:
           bin: cargo-semver-checks
           target: ${{ matrix.target }}
-          ref: refs/tags/${{ inputs.publish-tag }}
           tar: all
           zip: windows
           dry-run: true
@@ -131,6 +153,7 @@ jobs:
   # This job handles release credentials but never checks out or executes repository code.
   upload-binaries:
     name: Upload binaries
+    if: inputs.publish-tag != ''
     needs:
       - build-binary
     runs-on: ubuntu-latest
