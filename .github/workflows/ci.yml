@@ -106,6 +106,8 @@ jobs:
     name: All CI stages
     runs-on: ubuntu-latest
     permissions: {}
+    outputs:
+      matches_main_exactly: ${{ steps.branch.outputs.matches_main_exactly }}
     needs:
       - build-script-policy
       - actionlint
@@ -225,6 +227,16 @@ jobs:
         run: exit 1
       - if: ${{ needs.whitespace-hygiene.result != 'success' }}
         run: exit 1
+
+      # The release and rustdoc upload jobs use `if` expressions that treat `Main` and `main` as equal.
+      - name: Check for an exact match with the main branch
+        id: branch
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "matches_main_exactly=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "matches_main_exactly=false" >> "$GITHUB_OUTPUT"
+          fi
 
   lint:
     name: Check lint and rustfmt
@@ -2365,7 +2377,10 @@ jobs:
       - should-publish
       - ci-everything
       - pre-publish-checks
-    if: needs.should-publish.outputs.is_new_version == 'yes' && github.ref == 'refs/heads/main'
+    if: >-
+      needs.should-publish.outputs.is_new_version == 'yes' &&
+      github.ref == 'refs/heads/main' &&
+      needs.ci-everything.outputs.matches_main_exactly == 'true'
     permissions:
       contents: write
       id-token: write
@@ -2441,7 +2456,9 @@ jobs:
 
   upload-prebuilt-test-rustdocs:
     needs: ci-everything
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      needs.ci-everything.outputs.matches_main_exactly == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
