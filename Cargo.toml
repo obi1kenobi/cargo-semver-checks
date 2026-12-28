@@ -56,7 +56,7 @@ cargo-config2 = "0.1.45"
 rand = "0.10.2"
 
 # Enable `jemalloc` for our Linux and Apple Silicon macOS release targets
-# (see `.github/workflows/build-binaries.yml`). Match the Linux vendor,
+# (see `.github/workflows/build-binary-matrix.yml`). Match the Linux vendor,
 # endianness and ABI too, since OS and architecture alone would include
 # unsupported targets such as `aarch64-unknown-linux-pauthtest`.
 #

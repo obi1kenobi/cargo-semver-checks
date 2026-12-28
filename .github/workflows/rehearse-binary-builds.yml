@@ -1,0 +1,87 @@
+name: Rehearse binary builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      rehearsal-branch:
+        description: For a rehearsal, run the workflow from the default branch and enter the branch to build here.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  # GitHub can replace a pending run with a newer run in the same group.
+  # Keep rehearsals in their own group so they can't displace a queued release.
+  group: rehearse-binaries
+
+jobs:
+  build-script-policy:
+    name: Reject unapproved build scripts
+    if: >-
+      github.ref_type == 'branch' &&
+      github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Validate the workflow and rehearsal branches
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REHEARSAL_BRANCH: ${{ inputs.rehearsal-branch }}
+        run: |
+          set -euo pipefail
+          # The job's `if` skips unrelated refs before a runner starts.
+          # It ignores case, so check the exact branch name here.
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "Expected workflow ref refs/heads/$DEFAULT_BRANCH, got $GITHUB_REF." >&2
+            exit 1
+          fi
+
+          git check-ref-format "refs/heads/$REHEARSAL_BRANCH"
+
+      - name: Checkout the trusted build-script policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Preserve the trusted build-script policy outside the worktree
+        run: |
+          set -euo pipefail
+          policy_dir="$RUNNER_TEMP/trusted-build-script-policy"
+          mkdir "$policy_dir"
+          cp -- .github/build-script-exceptions.txt "$policy_dir/"
+          cp -- .github/scripts/check_build_scripts.py "$policy_dir/"
+
+      - name: Checkout the selected source without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ inputs.rehearsal-branch }}
+          persist-credentials: false
+
+      - name: Record and validate the selected source
+        id: source
+        run: |
+          set -euo pipefail
+          policy_dir="$RUNNER_TEMP/trusted-build-script-policy"
+          # The selected source may omit scripts approved by the current policy.
+          # Allow absence only; present scripts still require an exact path and digest.
+          python3 "$policy_dir/check_build_scripts.py" \
+            --repository "$GITHUB_WORKSPACE" \
+            --exceptions "$policy_dir/build-script-exceptions.txt" \
+            --allow-missing-approved-build-scripts
+          sha=$(git rev-parse --verify HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  build-binaries:
+    name: Build binaries
+    needs:
+      - build-script-policy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-binary-matrix.yml
+    with:
+      source-sha: ${{ needs.build-script-policy.outputs.source_sha }}
