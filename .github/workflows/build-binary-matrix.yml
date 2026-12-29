@@ -13,6 +13,8 @@ permissions: {}
 jobs:
   pgo-corpus:
     name: Generate PGO training inputs
+    outputs:
+      rust-version: ${{ steps.rust.outputs.version }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -28,6 +30,16 @@ jobs:
         with:
           python-version: '3.15'
 
+      # Pin both PGO builds to the same compiler even if a new stable version
+      # ships before we retry a failed packaging job.
+      - name: Resolve stable Rust
+        id: rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --no-self-update
+          version=$(rustc +stable --version | cut -d ' ' -f 2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Generate rustdoc JSON for each supported format
         run: python3 scripts/generate_pgo_corpus.py --output "$RUNNER_TEMP/pgo-corpus"
 
@@ -41,7 +53,8 @@ jobs:
 
   build-binary:
     name: ${{ matrix.target }}
-    needs: pgo-corpus
+    needs:
+      - pgo-corpus
     permissions:
       contents: read
     strategy:
@@ -50,23 +63,33 @@ jobs:
       # and, for Windows targets, `cargo-semver-checks-<target>.zip`.
       matrix:
         include:
+          # Keep both ARM64 Linux builds on x86-64. A native GNU build would
+          # link against the ARM64 runner's newer glibc and could raise the
+          # minimum supported version. For musl, `cross` 0.2.5 expects `rustc`
+          # to run on x86-64 inside the container.
           - target: aarch64-unknown-linux-gnu
+            build-runner: ubuntu-22.04
+            execution-runner: ubuntu-24.04-arm
           - target: aarch64-unknown-linux-musl
+            build-runner: ubuntu-22.04
+            execution-runner: ubuntu-24.04-arm
           - target: aarch64-apple-darwin
-            os: macos-latest
+            build-runner: macos-latest
           - target: x86_64-unknown-linux-gnu
-            pgo: true
+            build-runner: ubuntu-22.04
           - target: x86_64-unknown-linux-musl
-            pgo: true
+            build-runner: ubuntu-22.04
           - target: x86_64-apple-darwin
-            os: macos-latest
+            build-runner: macos-latest
+            execution-runner: macos-26-intel
           - target: x86_64-pc-windows-msvc
-            os: windows-latest
+            build-runner: windows-latest
           - target: aarch64-pc-windows-msvc
-            os: windows-11-arm
+            build-runner: windows-11-arm
     uses: ./.github/workflows/build-binary-for-target.yml
     with:
       source-sha: ${{ inputs.source-sha }}
+      rust-version: ${{ needs.pgo-corpus.outputs.rust-version }}
       target: ${{ matrix.target }}
-      build-runner: ${{ matrix.os || 'ubuntu-22.04' }}
-      pgo: ${{ matrix.pgo || false }}
+      build-runner: ${{ matrix.build-runner }}
+      execution-runner: ${{ matrix.execution-runner || matrix.build-runner }}
