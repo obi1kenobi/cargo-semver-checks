@@ -11,8 +11,37 @@ on:
 permissions: {}
 
 jobs:
+  pgo-corpus:
+    name: Generate PGO training inputs
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source-sha }}
+          persist-credentials: false
+
+      - name: Set up Python for corpus generation
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Generate rustdoc JSON for each supported format
+        run: python3 scripts/generate_pgo_corpus.py --output "$RUNNER_TEMP/pgo-corpus"
+
+      - name: Upload training inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgo-corpus
+          path: ${{ runner.temp }}/pgo-corpus
+          retention-days: 1
+          if-no-files-found: error
+
   build-binary:
     name: ${{ matrix.target }}
+    needs: pgo-corpus
     permissions:
       contents: read
     strategy:
@@ -26,6 +55,7 @@ jobs:
           - target: aarch64-apple-darwin
             os: macos-latest
           - target: x86_64-unknown-linux-gnu
+            pgo: true
           - target: x86_64-unknown-linux-musl
           - target: x86_64-apple-darwin
             os: macos-latest
@@ -38,3 +68,4 @@ jobs:
       source-sha: ${{ inputs.source-sha }}
       target: ${{ matrix.target }}
       build-runner: ${{ matrix.os || 'ubuntu-22.04' }}
+      pgo: ${{ matrix.pgo || false }}
