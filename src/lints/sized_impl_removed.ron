@@ -9,13 +9,46 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
+            current {
+                item {
+                    ... on ImplOwner {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        name @output
+
+                        impl {
+                            negative @filter(op: "=", value: ["$true"])
+
+                            implemented_trait {
+                                trait {
+                                    canonical_path {
+                                        path @filter(op: "=", value: ["$sized_path"])
+                                    }
+                                }
+                            }
+                        }
+
+                        # Most types are `Sized`. Look for a `!Sized` impl first so we
+                        # only enumerate paths for the few types that could trigger this lint.
+                        importable_path {
+                            path @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
+                        span_: span @optional {
+                            filename @output
+                            begin_line @output
+                            end_line @output
+                        }
+                    }
+                }
+            }
             baseline {
                 item {
                     ... on ImplOwner {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
                         importable_path {
-                            path @output @tag
+                            path @filter(op: "=", value: ["%path"]) @output
                             public_api @filter(op: "=", value: ["$true"])
                         }
 
@@ -34,37 +67,6 @@ SemverQuery(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-            }
-            current {
-                item {
-                    ... on ImplOwner {
-                        visibility_limit @filter(op: "=", value: ["$public"])
-                        name @output
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        impl {
-                            negative @filter(op: "=", value: ["$true"])
-
-                            implemented_trait {
-                                trait {
-                                    canonical_path {
-                                        path @filter(op: "=", value: ["$sized_path"])
-                                    }
-                                }
-                            }
-                        }
-
-                        span_: span @optional {
-                            filename @output
-                            begin_line @output
-                            end_line @output
                         }
                     }
                 }
