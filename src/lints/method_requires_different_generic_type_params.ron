@@ -64,11 +64,6 @@ SemverQuery(
                         name @output
                         owner_crate_id: crate_id @tag
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # The current owner must also be nongeneric. A current method could apply
                         # only to an instantiation that did not have the old method.
                         generic_parameter @fold
@@ -105,6 +100,14 @@ SemverQuery(
                                     visibility_limit @filter(op: "=", value: ["$public"])
                                 }
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged methods.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         # Suppose `Owner` implements traits `A` and `B`.

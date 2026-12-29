@@ -55,11 +55,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
 
-                        importable_path @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             # We don't check for `#[automatically_derived]` here because
                             # it's not breaking to replace a derived impl with a hand-impl.
@@ -77,6 +72,14 @@ SemverQuery(
                                     }
                                 }
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths when the impl still exists.
+                        importable_path @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
