@@ -35,6 +35,7 @@ SemverQuery(
                         }
                         generic_parameter @fold
                                           @transform(op: "count")
+                                          @filter(op: ">", value: ["$zero"])
                                           @tag(name: "required_type_count")
                                           @output(name: "required_type_count") {
                             ... on GenericTypeParameter {
