@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
 
-use std::{collections::HashSet, env, ffi::OsStr, io::Write as _, path::PathBuf};
+use std::{
+    collections::HashSet, env, ffi::OsStr, io::Write as _, path::PathBuf, process::ExitCode,
+};
 
 use anstream::ColorChoice as AnstreamChoice;
 use anstyle::{AnsiColor, Color, Reset, Style};
@@ -34,12 +36,12 @@ mod snapshot_tests;
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 /// Exit code used when a completed check finds deny-level lint violations.
-const LINT_FAILURE_EXIT_CODE: i32 = 100;
+const LINT_FAILURE_EXIT_CODE: u8 = 100;
 
 /// Cargo's conventional exit code when a command fails to complete.
-const ERROR_EXIT_CODE: i32 = 101;
+const ERROR_EXIT_CODE: u8 = 101;
 
-fn main() {
+fn main() -> ExitCode {
     human_panic::setup_panic!();
 
     // Configure colorful output based on the environmental variable. We match the behavior of
@@ -89,7 +91,7 @@ fn main() {
     // --bugreport: generate a bug report URL
     if args.bugreport {
         print_issue_url(&mut config);
-        std::process::exit(0);
+        return ExitCode::SUCCESS;
     }
     // --list: print a list of all lints
     else if args.list {
@@ -121,7 +123,7 @@ fn main() {
 
             config.shell_note("Use `--explain <id>` to see more details")
         });
-        std::process::exit(0);
+        return ExitCode::SUCCESS;
     }
     // --explain ID: print detailed information about a lint
     else if let Some(id) = args.explain.as_deref() {
@@ -148,7 +150,7 @@ fn main() {
             }
             Ok(())
         });
-        std::process::exit(0);
+        return ExitCode::SUCCESS;
     }
     // -Z help: print information on all unstable FeatureFlags (-Z flag)
     else if config.feature_flag_enabled(FeatureFlag::HELP) {
@@ -206,7 +208,7 @@ fn main() {
             })
             .expect("write failed");
 
-        std::process::exit(0);
+        return ExitCode::SUCCESS;
     }
 
     let check_release = match args.command {
@@ -219,10 +221,14 @@ fn main() {
     let report = exit_on_error(config.is_error(), || {
         check.check_release_for_cli(&mut config)
     });
-    std::process::exit(check_exit_code(&report));
+
+    // PGO training needs profiles for both clean and breaking checks.
+    // On Windows, `std::process::exit()` skips the C runtime exit handler
+    // that LLVM uses to write them. Just return an `ExitCode` directly instead.
+    check_exit_code(&report).into()
 }
 
-fn check_exit_code(report: &cargo_semver_checks::Report) -> i32 {
+fn check_exit_code(report: &cargo_semver_checks::Report) -> u8 {
     if report.has_required_witness_errors() {
         ERROR_EXIT_CODE
     } else if report.success() {
@@ -239,7 +245,7 @@ fn exit_on_error<T>(log_errors: bool, mut inner: impl FnMut() -> anyhow::Result<
             if log_errors {
                 eprintln!("error: {err:?}");
             }
-            std::process::exit(ERROR_EXIT_CODE)
+            std::process::exit(ERROR_EXIT_CODE.into())
         }
     }
 }

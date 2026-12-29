@@ -4,86 +4,86 @@ on:
   workflow_call:
     inputs:
       source-sha:
-        description: The caller must validate this commit against the default branch's build-script policy.
+        description: >-
+          Full commit SHA validated against the default branch's build-script policy.
+          The caller must run `scripts/generate_pgo_corpus.py` at this commit and
+          upload the contents of its `--output` directory as this run's `pgo-corpus` artifact.
+        required: true
+        type: string
+      rust-version:
+        description: Exact Rust version for both compilation passes and `llvm-profdata`.
         required: true
         type: string
       target:
+        description: One of the release target triples in `build-binary-matrix.yml`.
         required: true
         type: string
       build-runner:
+        description: >-
+          Runner label for both compilation passes. Use the target OS and, on Linux,
+          an x86-64 runner. When using `cross`, the container engine must be able
+          to bind-mount files from the runner's `RUNNER_TEMP` directory.
         required: true
         type: string
-      pgo:
-        description: >-
-          Enable profile-guided optimization. When enabled, the caller must run
-          `scripts/generate_pgo_corpus.py` at `source-sha` and upload the contents
-          of its `--output` directory as this run's `pgo-corpus` artifact.
-          Training requires a Unix runner that can execute the target binary.
-          When using `cross`, the container engine must be able to bind-mount
-          files from the runner's `RUNNER_TEMP` directory.
+      execution-runner:
+        description: Runner label for training and smoke testing. Must run the target binary natively.
         required: true
-        type: boolean
+        type: string
 
 permissions: {}
+
+defaults:
+  run:
+    shell: bash
 
 # Both PGO builds set `CARGO_ENCODED_RUSTFLAGS`, so Cargo silently ignores
 # `RUSTFLAGS` set here. To help LLVM match the profile to the code it optimizes,
 # append shared `rustc` flags to `CARGO_ENCODED_RUSTFLAGS` in both
-# `Build instrumented binary` and `Train and merge profiles`.
+# `Build instrumented binary` and `Merge profiles`.
 env:
   RUST_BACKTRACE: 1
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
   CARGO_PROFILE_RELEASE_LTO: true
-  PGO_BINARY: target/${{ inputs.target }}/release/cargo-semver-checks
+  BINARY_STEM: target/${{ inputs.target }}/release/cargo-semver-checks
+  ARCHIVE_STEM: cargo-semver-checks-${{ inputs.target }}
+  EXE_SUFFIX: ${{ endsWith(inputs.target, '-windows-msvc') && '.exe' || '' }}
 
 jobs:
-  build:
-    name: Build and package
+  instrument:
+    name: Build instrumented binary
     permissions:
       contents: read
     runs-on: ${{ inputs.build-runner }}
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source-sha }}
           persist-credentials: false
 
-      - name: Install rust
+      - &install-rust
+        name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
-          toolchain: stable
-          components: ${{ inputs.pgo && 'llvm-tools-preview' || '' }}
+          toolchain: ${{ inputs.rust-version }}
           rustflags: ""
           build-warnings: ""
           cache: false
 
-      - name: Set up Python for PGO training
-        if: inputs.pgo
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.15'
-
-      - name: Download training inputs
-        if: inputs.pgo
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pgo-corpus
-          path: ${{ runner.temp }}/pgo-corpus
-
-      - name: Install cross
+      - &install-cross
+        name: Install cross
         # Preinstall `cross` so `upload-rust-binary-action` doesn't build it
-        # with the CLI's PGO flags. We invoke `cross` at most twice per runner,
+        # with the CLI's PGO flags. Each job builds the CLI only once,
         # so optimizing it with LTO would cost more than it saves.
-        if: inputs.pgo && endsWith(inputs.target, '-linux-musl')
+        if: runner.os == 'Linux' && inputs.target != 'x86_64-unknown-linux-gnu'
         env:
           CARGO_NET_RETRY: 10  # Match `upload-rust-binary-action`.
         run: cargo install cross --version 0.2.5 --locked --debug --bin cross
 
       - name: Build instrumented binary
-        if: inputs.pgo
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
         with:
           bin: cargo-semver-checks
@@ -94,24 +94,94 @@ jobs:
           dry-run: true
           dry-run-intended: true
         env:
-          # A rehearsal branch can override `build.target-dir`. Both PGO builds
-          # must write to `PGO_BINARY` for training and dependency verification.
+          # A rehearsal branch can override `build.target-dir`. The upload and the
+          # dependency check both look for Cargo's outputs under `target/`.
           CARGO_TARGET_DIR: target
           CARGO_ENCODED_RUSTFLAGS: -Cprofile-generate
 
-      - name: Train and merge profiles
-        if: inputs.pgo
+      - name: Upload instrumented binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgo-instrumented-${{ inputs.target }}
+          path: ${{ env.BINARY_STEM }}${{ env.EXE_SUFFIX }}
+          retention-days: 1
+          if-no-files-found: error
+
+  train:
+    name: Train instrumented binary
+    needs:
+      - instrument
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.execution-runner }}
+    steps:
+      - *checkout
+
+      - &setup-python
+        name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Download training inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pgo-corpus
+          path: ${{ runner.temp }}/pgo-corpus
+
+      - name: Download instrumented binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pgo-instrumented-${{ inputs.target }}
+          path: ${{ runner.temp }}
+
+      - name: Restore execute permission lost during artifact transfer
+        if: runner.os != 'Windows'
+        run: chmod +x "$RUNNER_TEMP/cargo-semver-checks"
+
+      - name: Train instrumented binary
         run: |
           set -euo pipefail
-          python3 scripts/pgo.py train \
-            --binary "$PGO_BINARY" \
+          python scripts/pgo.py train \
+            --binary "$RUNNER_TEMP/cargo-semver-checks$EXE_SUFFIX" \
             --corpus "$RUNNER_TEMP/pgo-corpus" \
             --profiles "$RUNNER_TEMP/profiles"
 
+      - name: Upload raw profiles
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgo-profiles-${{ inputs.target }}
+          path: ${{ runner.temp }}/profiles
+          retention-days: 1
+          if-no-files-found: error
+
+  package:
+    name: Optimize and package binary
+    needs:
+      - train
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.build-runner }}
+    steps:
+      - *checkout
+      - *install-rust
+      - *install-cross
+      - *setup-python
+
+      - name: Download raw profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pgo-profiles-${{ inputs.target }}
+          path: ${{ runner.temp }}/profiles
+
+      - name: Merge profiles
+        run: |
+          set -euo pipefail
+          rustup component add llvm-tools-preview
           profile="$RUNNER_TEMP/merged.profdata"
           libdir=$(rustc --print target-libdir)
-          python3 scripts/pgo.py merge \
-            --llvm-profdata "$libdir/../bin/llvm-profdata" \
+          python scripts/pgo.py merge \
+            --llvm-profdata "$libdir/../bin/llvm-profdata$EXE_SUFFIX" \
             --profiles "$RUNNER_TEMP/profiles" \
             --output "$profile"
 
@@ -132,7 +202,6 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build and package binary
-        id: package
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
         with:
           bin: cargo-semver-checks
@@ -144,34 +213,11 @@ jobs:
           dry-run-intended: true
 
       - name: Verify Cargo recorded the merged profile as a build input
-        if: inputs.pgo
         run: |
           # Cargo escapes spaces in filenames with a backslash. Match a whole
           # dependency so a path ending in `other\ merged.profdata` can't pass.
-          if ! grep -Eq '[^\\] merged\.profdata( |$)' "$PGO_BINARY.d"; then
-            echo "Expected $PGO_BINARY.d to list merged.profdata. Check that rustc received -Cprofile-use." >&2
-            exit 1
-          fi
-
-      - name: Verify the musl binary is statically linked
-        if: inputs.pgo && endsWith(inputs.target, '-linux-musl')
-        run: file "$PGO_BINARY" | tee /dev/stderr | grep -Eq 'statically linked|static-pie linked'
-
-      - name: Verify the packaged binary runs without writing a profile
-        if: inputs.pgo
-        env:
-          ARCHIVE: ${{ steps.package.outputs.tar }}
-          # `--version` succeeds for both builds. If we packaged the instrumented
-          # binary, LLVM will write this file on exit.
-          # Keep the directory out of the name because LLVM expands `%` patterns.
-          LLVM_PROFILE_FILE: smoke-test.profraw
-        run: |
-          set -euo pipefail
-          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP" cargo-semver-checks
-          cd "$RUNNER_TEMP"
-          ./cargo-semver-checks --version
-          if [ -e "$LLVM_PROFILE_FILE" ]; then
-            echo "The packaged binary wrote a profile, so it is still instrumented." >&2
+          if ! grep -Eq '[^\\] merged\.profdata( |$)' "$BINARY_STEM.d"; then
+            echo "Expected $BINARY_STEM.d to list merged.profdata. Check that rustc received -Cprofile-use." >&2
             exit 1
           fi
 
@@ -180,7 +226,54 @@ jobs:
         with:
           name: binary-${{ inputs.target }}
           path: |
-            cargo-semver-checks-${{ inputs.target }}.tar.gz
-            cargo-semver-checks-${{ inputs.target }}.zip
+            ${{ env.ARCHIVE_STEM }}.tar.gz
+            ${{ env.ARCHIVE_STEM }}.zip
           retention-days: 1
           if-no-files-found: error
+
+  smoke-test:
+    name: Smoke-test packaged binary
+    needs:
+      - package
+    permissions: {}
+    runs-on: ${{ inputs.execution-runner }}
+    steps:
+      - name: Download packaged binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-${{ inputs.target }}
+
+      - name: Extract the packaged binary and compare the Windows archives
+        run: |
+          set -euo pipefail
+          binary="cargo-semver-checks$EXE_SUFFIX"
+          tar -xzf "$ARCHIVE_STEM.tar.gz" "$binary"
+          if [ "$RUNNER_OS" = Windows ]; then
+            unzip -p "$ARCHIVE_STEM.zip" "$binary" | cmp - "$binary"
+          fi
+
+      - name: Verify the musl binary is statically linked
+        # Our musl binaries must run without musl installed, including on systems
+        # where glibc is too old for the GNU build. A smoke test can miss a
+        # dependency on musl's dynamic loader if the runner already has it.
+        if: endsWith(inputs.target, '-linux-musl')
+        run: |
+          description=$(file -b cargo-semver-checks)
+          echo "$description"
+          grep -Eq 'statically linked|static-pie linked' <<< "$description"
+
+      - name: Verify the packaged binary runs without writing a profile
+        # `--version` succeeds for both builds, but only the instrumented binary
+        # creates a profile file at startup. After printing the version, `clap`
+        # calls `std::process::exit()`. On Windows this skips LLVM's exit handler,
+        # so even an empty file means we packaged the instrumented binary.
+        env:
+          # Keep the directory out of the name because LLVM expands `%` patterns.
+          LLVM_PROFILE_FILE: smoke-test.profraw
+        run: |
+          set -euo pipefail
+          "./cargo-semver-checks$EXE_SUFFIX" --version
+          if [ -e "$LLVM_PROFILE_FILE" ]; then
+            echo "The packaged binary wrote a profile, so it is still instrumented." >&2
+            exit 1
+          fi
