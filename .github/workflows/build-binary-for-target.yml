@@ -13,13 +13,30 @@ on:
       build-runner:
         required: true
         type: string
+      pgo:
+        description: >-
+          Enable profile-guided optimization. When enabled, the caller must run
+          `scripts/generate_pgo_corpus.py` at `source-sha` and upload the contents
+          of its `--output` directory as this run's `pgo-corpus` artifact.
+          Training requires a Unix runner that can execute the target binary.
+          The runner and `rustc` must see `$RUNNER_TEMP/merged.profdata` at the same
+          absolute path, including inside build containers.
+        required: true
+        type: boolean
 
 permissions: {}
 
+# Both PGO builds set `CARGO_ENCODED_RUSTFLAGS`, so Cargo silently ignores
+# `RUSTFLAGS` set here. To help LLVM match the profile to the code it optimizes,
+# append shared `rustc` flags to `CARGO_ENCODED_RUSTFLAGS` in both
+# `Build instrumented binary` and `Train and merge profiles`.
 env:
   RUST_BACKTRACE: 1
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+  CARGO_PROFILE_RELEASE_LTO: true
+  PGO_BINARY: target/${{ inputs.target }}/release/cargo-semver-checks
 
 jobs:
   build:
@@ -38,11 +55,71 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           toolchain: stable
+          components: ${{ inputs.pgo && 'llvm-tools-preview' || '' }}
           rustflags: ""
           build-warnings: ""
           cache: false
 
+      - name: Set up Python for PGO training
+        if: inputs.pgo
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Download training inputs
+        if: inputs.pgo
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pgo-corpus
+          path: ${{ runner.temp }}/pgo-corpus
+
+      - name: Build instrumented binary
+        if: inputs.pgo
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        with:
+          bin: cargo-semver-checks
+          target: ${{ inputs.target }}
+          locked: true
+          tar: none
+          zip: none
+          dry-run: true
+          dry-run-intended: true
+        env:
+          # A rehearsal branch can override `build.target-dir`. Both PGO builds
+          # must write to `PGO_BINARY` for training and dependency verification.
+          CARGO_TARGET_DIR: target
+          CARGO_ENCODED_RUSTFLAGS: -Cprofile-generate
+
+      - name: Train and merge profiles
+        if: inputs.pgo
+        run: |
+          set -euo pipefail
+          python3 scripts/pgo.py train \
+            --binary "$PGO_BINARY" \
+            --corpus "$RUNNER_TEMP/pgo-corpus" \
+            --profiles "$RUNNER_TEMP/profiles"
+
+          libdir=$(rustc --print target-libdir)
+          python3 scripts/pgo.py merge \
+            --llvm-profdata "$libdir/../bin/llvm-profdata" \
+            --profiles "$RUNNER_TEMP/profiles" \
+            --output "$RUNNER_TEMP/merged.profdata"
+
+          {
+            echo "CARGO_TARGET_DIR=target"
+            # Make Cargo list the profile as `merged.profdata` in the `.d` file
+            # even when `RUNNER_TEMP` contains spaces.
+            echo "CARGO_BUILD_DEP_INFO_BASEDIR=$RUNNER_TEMP"
+
+            # Cargo splits `RUSTFLAGS` at spaces, even within a path.
+            # `CARGO_ENCODED_RUSTFLAGS` uses the ASCII unit separator instead.
+            printf 'CARGO_ENCODED_RUSTFLAGS=%s\x1f%s\n' \
+              "-Cprofile-use=$RUNNER_TEMP/merged.profdata" \
+              -Cllvm-args=-pgo-warn-missing-function
+          } >> "$GITHUB_ENV"
+
       - name: Build and package binary
+        id: package
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
         with:
           bin: cargo-semver-checks
@@ -52,9 +129,34 @@ jobs:
           zip: windows
           dry-run: true
           dry-run-intended: true
+
+      - name: Verify Cargo recorded the merged profile as a build input
+        if: inputs.pgo
+        run: |
+          # Cargo escapes spaces in filenames with a backslash. Match a whole
+          # dependency so a path ending in `other\ merged.profdata` can't pass.
+          if ! grep -Eq '[^\\] merged\.profdata( |$)' "$PGO_BINARY.d"; then
+            echo "Expected $PGO_BINARY.d to list merged.profdata. Check that rustc received -Cprofile-use." >&2
+            exit 1
+          fi
+
+      - name: Verify the packaged binary runs without writing a profile
+        if: inputs.pgo
         env:
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
-          CARGO_PROFILE_RELEASE_LTO: true
+          ARCHIVE: ${{ steps.package.outputs.tar }}
+          # `--version` succeeds for both builds. If we packaged the instrumented
+          # binary, LLVM will write this file on exit.
+          # Keep the directory out of the name because LLVM expands `%` patterns.
+          LLVM_PROFILE_FILE: smoke-test.profraw
+        run: |
+          set -euo pipefail
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP" cargo-semver-checks
+          cd "$RUNNER_TEMP"
+          ./cargo-semver-checks --version
+          if [ -e "$LLVM_PROFILE_FILE" ]; then
+            echo "The packaged binary wrote a profile, so it is still instrumented." >&2
+            exit 1
+          fi
 
       - name: Upload packaged binary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
