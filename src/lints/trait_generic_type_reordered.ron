@@ -26,6 +26,7 @@ SemverQuery(
                         # - `trait_requires_more_generic_type_params`
                         generic_parameter @fold
                                           @transform(op: "count")
+                                          @filter(op: ">", value: ["$zero"])
                                           @tag(name: "required_const_count")
                                           @output(name: "required_const_count") {
                             ... on GenericConstParameter {
@@ -97,6 +98,7 @@ SemverQuery(
     arguments: {
         "public": "public",
         "true": true,
+        "zero": 0,
     },
     error_message: "A trait's definition now requires a const generic parameter where a generic type previously stood. Implementations or uses of this trait that supplied that generic type will be broken since a const generic is now required instead.",
     per_result_error_template: Some("{{name}} used to expect type {{type_name}} in the place of const {{const_name}} in {{span_filename}}:{{span_begin_line}}"),

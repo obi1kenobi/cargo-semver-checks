@@ -27,6 +27,7 @@ SemverQuery(
                         # - `type_requires_more_generic_type_params`
                         generic_parameter @fold
                                           @transform(op: "count")
+                                          @filter(op: ">", value: ["$zero"])
                                           @tag(name: "required_const_count")
                                           @output(name: "required_const_count") {
                             ... on GenericConstParameter {
@@ -42,8 +43,8 @@ SemverQuery(
                             }
                         }
 
-                        # But a generic type parameter at a specific position in the definition
-                        # has become a const generic instead. This is a breaking change.
+                        # But a const generic parameter at a specific position in the definition
+                        # has become a generic type instead. This is a breaking change.
                         generic_parameter {
                             ... on GenericConstParameter {
                                 const_name: name @output
@@ -99,6 +100,7 @@ SemverQuery(
     arguments: {
         "public": "public",
         "true": true,
+        "zero": 0,
     },
     error_message: "A type's definition now requires a generic type parameter where a const generic previously stood. Uses of this type that supplied that const generic will be broken since a generic type is now required instead.",
     per_result_error_template: Some("{{lowercase owner_type}} {{name}} used to expect const {{const_name}} in the place of type {{type_name}} in {{span_filename}}:{{span_begin_line}}"),

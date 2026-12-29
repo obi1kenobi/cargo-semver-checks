@@ -26,6 +26,7 @@ SemverQuery(
                         # - `function_requires_different_generic_type_params`
                         generic_parameter @fold
                                           @transform(op: "count")
+                                          @filter(op: ">", value: ["$zero"])
                                           @tag(name: "required_const_count")
                                           @output(name: "required_const_count") {
                             ... on GenericConstParameter {
@@ -97,6 +98,7 @@ SemverQuery(
     arguments: {
         "public": "public",
         "true": true,
+        "zero": 0,
     },
     error_message: "A function's signature now requires a const generic parameter where a generic type previously stood. Uses of this function that supplied that generic type will be broken since a const generic is now required instead.",
     per_result_error_template: Some("{{name}} used to expect type {{type_name}} in the place of const {{const_name}} in {{span_filename}}:{{span_begin_line}}"),
