@@ -17,11 +17,6 @@ SemverQuery(
                         owner_type: __typename @tag
                         owner_crate_id: crate_id @tag
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # Removing a fixed-arity `Reader<u8>::read` can look like it became
                         # variadic if a variadic `Reader<u16>::read` survives. The adapter
                         # cannot distinguish the type arguments of those impls.
@@ -36,11 +31,11 @@ SemverQuery(
                         # can still be called through its owner.
                         impl {
                             method {
+                                c_variadic @filter(op: "=", value: ["$true"])
                                 visibility_limit
                                     @filter(op: "one_of", value: ["$public_or_default"])
                                 method_name: name @tag @output
                                 public_api_eligible @filter(op: "=", value: ["$true"])
-                                c_variadic @filter(op: "=", value: ["$true"])
 
                                 span_: span @optional {
                                     filename @output
@@ -70,6 +65,13 @@ SemverQuery(
                                     }
                                 }
                             }
+                        }
+
+                        # Enumerating paths once per matching variadic method skips owners
+                        # without one and avoids repeating the method search for each reexport.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         # In `Owner::method` lookup, a public inherent method shadows trait methods

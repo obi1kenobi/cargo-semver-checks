@@ -13,11 +13,6 @@ SemverQuery(
                     ... on ImplOwner {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # The adapter cannot distinguish `impl Reader<u8>` from `impl Reader<u16>`.
                         # If a const method on u8 disappears while its non-const sibling on u16 remains,
                         # matching by name would report that the removed method lost `const`.
@@ -28,9 +23,9 @@ SemverQuery(
 
                         inherent_impl {
                             method {
+                                const @filter(op: "=", value: ["$true"])
                                 method_visibility: visibility_limit @filter(op: "=", value: ["$public"]) @output
                                 method_name: name @output @tag
-                                const @filter(op: "=", value: ["$true"])
                                 public_api_eligible @filter(op: "=", value: ["$true"])
 
                                 span_: span @optional {
@@ -39,6 +34,13 @@ SemverQuery(
                                     end_line @output
                                 }
                             }
+                        }
+
+                        # Enumerating paths once per matching `const` method skips owners
+                        # without one and avoids repeating the method search for each reexport.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

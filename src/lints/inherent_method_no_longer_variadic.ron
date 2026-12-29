@@ -16,11 +16,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         owner_type: __typename @tag
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # Removing a variadic `Reader<u8>::read` can look like it became
                         # fixed-arity if a fixed-arity `Reader<u16>::read` survives. The adapter
                         # cannot distinguish the type arguments of those impls.
@@ -31,10 +26,10 @@ SemverQuery(
 
                         inherent_impl {
                             method {
+                                c_variadic @filter(op: "=", value: ["$true"])
                                 visibility_limit @filter(op: "=", value: ["$public"])
                                 method_name: name @tag @output
                                 public_api_eligible @filter(op: "=", value: ["$true"])
-                                c_variadic @filter(op: "=", value: ["$true"])
 
                                 abi_: abi {
                                     raw_name @output
@@ -44,6 +39,13 @@ SemverQuery(
                                     name @output(name: "parameter_names")
                                 }
                             }
+                        }
+
+                        # Enumerating paths once per matching variadic method skips owners
+                        # without one and avoids repeating the method search for each reexport.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
