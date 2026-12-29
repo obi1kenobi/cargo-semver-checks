@@ -58,6 +58,7 @@ jobs:
     permissions:
       contents: read
     strategy:
+      fail-fast: false
       # When adding or removing targets, update `expected_assets` in `release.yml`.
       # Each `binary-<target>` artifact must contain `cargo-semver-checks-<target>.tar.gz`
       # and, for Windows targets, `cargo-semver-checks-<target>.zip`.

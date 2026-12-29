@@ -98,6 +98,11 @@ jobs:
           # dependency check both look for Cargo's outputs under `target/`.
           CARGO_TARGET_DIR: target
           CARGO_ENCODED_RUSTFLAGS: -Cprofile-generate
+          # On Windows ARM64, `link.exe` pads the start of the instrumented
+          # binary's profile name table. `llvm-profdata` reads the padding
+          # as an empty symbol name and rejects every profile the binary writes.
+          # https://github.com/llvm/llvm-project/pull/255394
+          CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER: rust-lld
 
       - name: Upload instrumented binary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
