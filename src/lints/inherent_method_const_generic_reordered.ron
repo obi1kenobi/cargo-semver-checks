@@ -36,6 +36,7 @@ SemverQuery(
                                 # introduces a synthetic type parameter that callers cannot supply.
                                 generic_parameter @fold
                                                   @transform(op: "count")
+                                                  @filter(op: ">", value: ["$zero"])
                                                   @tag(name: "required_const_count")
                                                   @output(name: "required_const_count") {
                                     ... on GenericConstParameter {
