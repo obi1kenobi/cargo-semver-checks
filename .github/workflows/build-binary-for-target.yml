@@ -91,6 +91,11 @@ jobs:
           locked: true
           tar: none
           zip: none
+          # The action expands its asset list even in dry-run mode. Without
+          # archives or an explicit `asset`, that list is empty and Bash 3.2
+          # on macOS fails to expand it under `set -u`.
+          # https://github.com/taiki-e/upload-rust-binary-action/issues/83#issuecomment-2325803195
+          asset: &instrumented-binary-path ${{ env.BINARY_STEM }}${{ env.EXE_SUFFIX }}
           dry-run: true
           dry-run-intended: true
         env:
@@ -108,7 +113,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pgo-instrumented-${{ inputs.target }}
-          path: ${{ env.BINARY_STEM }}${{ env.EXE_SUFFIX }}
+          path: *instrumented-binary-path
           retention-days: 1
           if-no-files-found: error
 
@@ -254,7 +259,11 @@ jobs:
           binary="cargo-semver-checks$EXE_SUFFIX"
           tar -xzf "$ARCHIVE_STEM.tar.gz" "$binary"
           if [ "$RUNNER_OS" = Windows ]; then
-            unzip -p "$ARCHIVE_STEM.zip" "$binary" | cmp - "$binary"
+            # GitHub's Windows runners include `7z` but lack `unzip`.
+            # Require ZIP format (`-tzip`) and a case-sensitive match (`-ssc`).
+            # Without `-spm`, `7z` also streams the contents of a directory
+            # named `cargo-semver-checks.exe`, which could pass `cmp`.
+            7z x -tzip -ssc -spm -so "$ARCHIVE_STEM.zip" "$binary" | cmp - "$binary"
           fi
 
       - name: Verify the musl binary is statically linked
