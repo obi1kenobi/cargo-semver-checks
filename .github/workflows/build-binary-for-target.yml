@@ -19,8 +19,8 @@ on:
           `scripts/generate_pgo_corpus.py` at `source-sha` and upload the contents
           of its `--output` directory as this run's `pgo-corpus` artifact.
           Training requires a Unix runner that can execute the target binary.
-          The runner and `rustc` must see `$RUNNER_TEMP/merged.profdata` at the same
-          absolute path, including inside build containers.
+          When using `cross`, the container engine must be able to bind-mount
+          files from the runner's `RUNNER_TEMP` directory.
         required: true
         type: boolean
 
@@ -73,6 +73,15 @@ jobs:
           name: pgo-corpus
           path: ${{ runner.temp }}/pgo-corpus
 
+      - name: Install cross
+        # Preinstall `cross` so `upload-rust-binary-action` doesn't build it
+        # with the CLI's PGO flags. We invoke `cross` at most twice per runner,
+        # so optimizing it with LTO would cost more than it saves.
+        if: inputs.pgo && endsWith(inputs.target, '-linux-musl')
+        env:
+          CARGO_NET_RETRY: 10  # Match `upload-rust-binary-action`.
+        run: cargo install cross --version 0.2.5 --locked --debug --bin cross
+
       - name: Build instrumented binary
         if: inputs.pgo
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
@@ -99,13 +108,17 @@ jobs:
             --corpus "$RUNNER_TEMP/pgo-corpus" \
             --profiles "$RUNNER_TEMP/profiles"
 
+          profile="$RUNNER_TEMP/merged.profdata"
           libdir=$(rustc --print target-libdir)
           python3 scripts/pgo.py merge \
             --llvm-profdata "$libdir/../bin/llvm-profdata" \
             --profiles "$RUNNER_TEMP/profiles" \
-            --output "$RUNNER_TEMP/merged.profdata"
+            --output "$profile"
 
           {
+            # `cross` forwards Cargo's flags into the container, but the profile
+            # lives outside the workspace. Mount it at the path in `-Cprofile-use`.
+            printf 'CROSS_CONTAINER_OPTS=--volume "%s:%s:ro"\n' "$profile" "$profile"
             echo "CARGO_TARGET_DIR=target"
             # Make Cargo list the profile as `merged.profdata` in the `.d` file
             # even when `RUNNER_TEMP` contains spaces.
@@ -114,7 +127,7 @@ jobs:
             # Cargo splits `RUSTFLAGS` at spaces, even within a path.
             # `CARGO_ENCODED_RUSTFLAGS` uses the ASCII unit separator instead.
             printf 'CARGO_ENCODED_RUSTFLAGS=%s\x1f%s\n' \
-              "-Cprofile-use=$RUNNER_TEMP/merged.profdata" \
+              "-Cprofile-use=$profile" \
               -Cllvm-args=-pgo-warn-missing-function
           } >> "$GITHUB_ENV"
 
@@ -139,6 +152,10 @@ jobs:
             echo "Expected $PGO_BINARY.d to list merged.profdata. Check that rustc received -Cprofile-use." >&2
             exit 1
           fi
+
+      - name: Verify the musl binary is statically linked
+        if: inputs.pgo && endsWith(inputs.target, '-linux-musl')
+        run: file "$PGO_BINARY" | tee /dev/stderr | grep -Eq 'statically linked|static-pie linked'
 
       - name: Verify the packaged binary runs without writing a profile
         if: inputs.pgo
