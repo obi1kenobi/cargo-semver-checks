@@ -8,16 +8,12 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
-            baseline {
+            # Most `pub` associated constants are eligible for the public API.
+            # Start with the exceptions to limit baseline lookups.
+            current {
                 item {
                     ... on ImplOwner {
                         visibility_limit @filter(op: "=", value: ["$public"])
-                        name @output
-
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         inherent_impl {
                             # Require both impls to cover every instantiation of their respective owners.
@@ -26,10 +22,37 @@ SemverQuery(
                             # TODO: Match restricted impl targets across releases.
                             applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
 
+                            associated_constant {
+                                associated_constant: name @tag
+                                visibility_limit @filter(op: "=", value: ["$public"])
+                                public_api_eligible @filter(op: "!=", value: ["$true"])
+                            }
+                        }
+
+                        # Owners without a matching constant need no path lookup.
+                        # Checking constants first also avoids a separate search per reexport.
+                        importable_path {
+                            path @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on ImplOwner {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        name @output
+
+                        inherent_impl {
+                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
+
                             public_api_eligible @filter(op: "=", value: ["$true"])
 
                             associated_constant {
-                                associated_constant: name @output @tag
+                                associated_constant: name
+                                    @filter(op: "=", value: ["%associated_constant"])
+                                    @output
                                 public_api_eligible @filter(op: "=", value: ["$true"])
 
                                 span_: span @optional {
@@ -39,27 +62,13 @@ SemverQuery(
                                 }
                             }
                         }
-                    }
-                }
-            }
-            current {
-                item {
-                    ... on ImplOwner {
-                        visibility_limit @filter(op: "=", value: ["$public"])
 
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the constant was already ineligible.
                         importable_path {
-                            path @filter(op: "=", value: ["%path"])
+                            path @filter(op: "=", value: ["%path"]) @output
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        inherent_impl {
-                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
-
-                            associated_constant {
-                                name @filter(op: "=", value: ["%associated_constant"])
-                                visibility_limit @filter(op: "=", value: ["$public"])
-                                public_api_eligible @filter(op: "!=", value: ["$true"])
-                            }
                         }
                     }
                 }

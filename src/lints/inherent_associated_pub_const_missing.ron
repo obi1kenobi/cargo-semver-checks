@@ -13,11 +13,6 @@ SemverQuery(
                     ... on ImplOwner {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         inherent_impl {
                             public_api_eligible @filter(op: "=", value: ["$true"])
 
@@ -32,6 +27,13 @@ SemverQuery(
                                 }
                             }
                         }
+
+                        # Owners without a matching constant need no path lookup.
+                        # Checking constants first also avoids a separate search per reexport.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
                     }
                 }
             }
@@ -40,11 +42,6 @@ SemverQuery(
                     ... on ImplOwner {
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         inherent_impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             # A private self type makes even its `pub` constants inaccessible downstream.
@@ -59,6 +56,15 @@ SemverQuery(
                                 # Requiring public API eligibility here would also report its removal.
                                 visibility_limit @filter(op: "=", value: ["$public"])
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Most inherent constants survive, so the first fold usually saves a path scan.
+                        # Only search for trait replacements on public API paths.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
