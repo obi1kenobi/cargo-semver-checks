@@ -15,18 +15,20 @@ SemverQuery(
                         name @output
                         owner_type: __typename @tag @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
+                        # Skip path enumeration for types that had no type parameters to lose.
                         generic_parameter @fold
-                                        @transform(op: "count")
-                                        @tag(name: "old_allowed_type_count")
-                                        @output(name: "old_allowed_type_count") {
+                                          @transform(op: "count")
+                                          @filter(op: ">", value: ["$zero"])
+                                          @tag(name: "old_allowed_type_count")
+                                          @output(name: "old_allowed_type_count") {
                             ... on GenericTypeParameter {
                                 old_allowed_consts: name @output
                             }
+                        }
+
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
@@ -64,6 +66,7 @@ SemverQuery(
     arguments: {
         "public": "public",
         "true": true,
+        "zero": 0,
     },
     error_message: "A type now allows fewer generic type parameters than it used to. Uses of this type that supplied all previously-supported generic types will be broken.",
     per_result_error_template: Some("{{owner_type}} {{name}} allows {{old_allowed_type_count}} -> {{new_allowed_type_count}} generic types in {{span_filename}}:{{span_begin_line}}"),

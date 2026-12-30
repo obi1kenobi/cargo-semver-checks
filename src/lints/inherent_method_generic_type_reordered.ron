@@ -112,6 +112,15 @@ SemverQuery(
                                 name @filter(op: "=", value: ["%method_name"])
                                 public_api_eligible @filter(op: "=", value: ["$true"])
 
+                                # Check for a const at this position first. An unchanged method
+                                # would pass both count filters for every baseline type parameter.
+                                generic_parameter {
+                                    ... on GenericConstParameter {
+                                        const_name: name @output
+                                        position @filter(op: "=", value: ["%position"])
+                                    }
+                                }
+
                                 generic_parameter @fold
                                                   @transform(op: "count")
                                                   @filter(op: "=", value: ["%required_const_count"]) {
@@ -125,13 +134,6 @@ SemverQuery(
                                     ... on GenericTypeParameter {
                                         synthetic @filter(op: "!=", value: ["$true"])
                                         name
-                                    }
-                                }
-
-                                generic_parameter {
-                                    ... on GenericConstParameter {
-                                        const_name: name @output
-                                        position @filter(op: "=", value: ["%position"])
                                     }
                                 }
 

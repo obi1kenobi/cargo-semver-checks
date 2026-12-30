@@ -14,18 +14,20 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
+                        # Skip path enumeration for traits that had no const parameters to lose.
                         generic_parameter @fold
-                                        @transform(op: "count")
-                                        @tag(name: "old_allowed_const_count")
-                                        @output(name: "old_allowed_const_count") {
+                                          @transform(op: "count")
+                                          @filter(op: ">", value: ["$zero"])
+                                          @tag(name: "old_allowed_const_count")
+                                          @output(name: "old_allowed_const_count") {
                             ... on GenericConstParameter {
                                 old_allowed_consts: name @output
                             }
+                        }
+
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
@@ -62,6 +64,7 @@ SemverQuery(
     arguments: {
         "public": "public",
         "true": true,
+        "zero": 0,
     },
     error_message: "A trait now allows fewer const generic parameters than it used to. Uses of this trait that supplied all previously-supported const generics will be broken.",
     per_result_error_template: Some("trait {{name}} allows {{old_allowed_const_count}} -> {{new_allowed_const_count}} const generics in {{span_filename}}:{{span_begin_line}}"),
