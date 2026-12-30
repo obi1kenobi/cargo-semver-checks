@@ -8,17 +8,13 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
-            current {
+            # Most methods use the Rust ABI, which allows unwinding.
+            # Start with ABIs that forbid it to limit lookups in the current crate.
+            baseline {
                 item {
                     ... on ImplOwner {
+                        owner_type: __typename @tag
                         visibility_limit @filter(op: "=", value: ["$public"])
-                        owner_type: __typename @tag @output
-                        name @output
-
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         inherent_impl {
                             # Require both impls to cover every instantiation of their respective owners.
@@ -30,11 +26,43 @@ SemverQuery(
                             method {
                                 visibility_limit @filter(op: "=", value: ["$public"])
                                 public_api_eligible @filter(op: "=", value: ["$true"])
-                                method_name: name @output @tag
+                                method_name: name @tag
+
+                                abi_: abi {
+                                    unwind @filter(op: "=", value: ["$false"])
+                                    name @tag(name: "abi_name")
+                                    raw_name @output
+                                }
+                            }
+                        }
+
+                        # Owners without a matching method need no path lookup.
+                        # Checking methods first also avoids a separate search per reexport.
+                        importable_path {
+                            path @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+                    }
+                }
+            }
+            current {
+                item {
+                    ... on ImplOwner {
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        owner_type: __typename @filter(op: "=", value: ["%owner_type"]) @output
+                        name @output
+
+                        inherent_impl {
+                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
+
+                            method {
+                                visibility_limit @filter(op: "=", value: ["$public"])
+                                public_api_eligible @filter(op: "=", value: ["$true"])
+                                method_name: name @filter(op: "=", value: ["%method_name"]) @output
 
                                 new_abi_: abi {
                                     unwind @filter(op: "=", value: ["$true"])
-                                    name @tag(name: "abi_name")
+                                    name @filter(op: "=", value: ["%abi_name"])
                                     raw_name @output
                                 }
 
@@ -45,36 +73,12 @@ SemverQuery(
                                 }
                             }
                         }
-                    }
-                }
-            }
-            baseline {
-                item {
-                    ... on ImplOwner {
-                        __typename @filter(op: "=", value: ["%owner_type"])
-                        visibility_limit @filter(op: "=", value: ["$public"])
-
-                        inherent_impl {
-                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
-
-                            method {
-                                visibility_limit @filter(op: "=", value: ["$public"])
-                                name @filter(op: "=", value: ["%method_name"])
-                                public_api_eligible @filter(op: "=", value: ["$true"])
-
-                                abi_: abi {
-                                    name @filter(op: "=", value: ["%abi_name"])
-                                    raw_name @output
-                                    unwind @filter(op: "=", value: ["$false"])
-                                }
-                            }
-                        }
 
                         # The adapter looks ahead to `%path` when resolving `item`.
                         # Its index includes hidden reexports, so we still need `public_api`.
                         # Delaying this check avoids enumerating paths for unchanged methods.
                         importable_path {
-                            path @filter(op: "=", value: ["%path"])
+                            path @filter(op: "=", value: ["%path"]) @output
                             public_api @filter(op: "=", value: ["$true"])
                         }
                     }
