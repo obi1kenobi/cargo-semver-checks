@@ -15,11 +15,6 @@ SemverQuery(
                         public_api_sealed @filter(op: "=", value: ["$true"])
                         unconditionally_sealed @filter(op: "=", value: ["$false"])
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         method {
                             public_api_eligible @filter(op: "=", value: ["$true"])
                             method_name: name @output @tag
@@ -30,6 +25,13 @@ SemverQuery(
                                 feature: name @output @tag
                             }
                         }
+
+                        # Traits without a matching method need no path lookup.
+                        # Checking methods first also avoids a separate search per reexport.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
                     }
                 }
             }
@@ -38,11 +40,6 @@ SemverQuery(
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"])
                         unconditionally_sealed @filter(op: "=", value: ["$false"])
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         method {
                             name @filter(op: "=", value: ["%method_name"])
@@ -57,6 +54,14 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged methods.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

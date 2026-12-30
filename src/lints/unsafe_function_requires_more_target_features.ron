@@ -17,11 +17,6 @@ SemverQuery(
                         # We still want to lint even if the function has become safe.
                         currently_unsafe: unsafe @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         requires_feature {
                             explicit @filter(op: "=", value: ["$true"])
                             globally_enabled @filter(op: "=", value: ["$false"])
@@ -32,6 +27,13 @@ SemverQuery(
                         # We have a separate lint for that.
                         requires_feature @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             valid_for_current_target @filter(op: "=", value: ["$false"])
+                        }
+
+                        # Functions without target feature requirements need no path lookup.
+                        # Delaying this lookup also avoids rechecking features for each reexport.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
@@ -48,11 +50,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         unsafe @filter(op: "=", value: ["$true"])
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         requires_feature @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
                             explicit @filter(op: "=", value: ["$true"])
                         }
@@ -65,6 +62,14 @@ SemverQuery(
                         # Nothing could have been using it here in the first place, so there's nothing to break.
                         requires_feature @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             valid_for_current_target @filter(op: "=", value: ["$false"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged functions.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
