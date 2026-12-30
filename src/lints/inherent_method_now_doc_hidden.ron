@@ -8,15 +8,13 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
-            baseline {
+            # Most `pub` methods are eligible for the public API.
+            # Start with the exceptions to limit baseline lookups.
+            current {
                 item {
                     ... on ImplOwner {
-                        visibility_limit @filter(op: "=", value: ["$public"]) @output
-
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        name @output
 
                         inherent_impl {
                             # Require both impls to cover every instantiation of their respective owners.
@@ -26,8 +24,34 @@ SemverQuery(
                             applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
 
                             method {
-                                method_visibility: visibility_limit @filter(op: "=", value: ["$public"]) @output
-                                method_name: name @output @tag
+                                public_api_eligible @filter(op: "!=", value: ["$true"])
+                                method_visibility: visibility_limit @filter(op: "=", value: ["$public"])
+                                method_name: name @tag
+                            }
+                        }
+
+                        # Owners without a matching method need no path lookup.
+                        # Checking methods first also avoids a separate search per reexport.
+                        importable_path {
+                            path @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on ImplOwner {
+                        visibility_limit @filter(op: "=", value: ["$public"]) @output
+
+                        inherent_impl {
+                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
+
+                            method {
+                                method_visibility: visibility_limit
+                                    @filter(op: "=", value: ["$public"])
+                                    @output
+                                method_name: name @filter(op: "=", value: ["%method_name"]) @output
                                 public_api_eligible @filter(op: "=", value: ["$true"])
 
                                 span_: span @optional {
@@ -37,30 +61,12 @@ SemverQuery(
                                 }
                             }
                         }
-                    }
-                }
-            }
-            current {
-                item {
-                    ... on ImplOwner {
-                        visibility_limit @filter(op: "=", value: ["$public"])
-                        name @output
-
-                        inherent_impl {
-                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
-
-                            method {
-                                method_visibility: visibility_limit @filter(op: "=", value: ["$public"])
-                                name @filter(op: "=", value: ["%method_name"])
-                                public_api_eligible @filter(op: "!=", value: ["$true"])
-                            }
-                        }
 
                         # The adapter looks ahead to `%path` when resolving `item`.
                         # Its index includes hidden reexports, so we still need `public_api`.
                         # Delaying this check avoids enumerating paths for unchanged methods.
                         importable_path {
-                            path @filter(op: "=", value: ["%path"])
+                            path @filter(op: "=", value: ["%path"]) @output
                             public_api @filter(op: "=", value: ["$true"])
                         }
                     }
