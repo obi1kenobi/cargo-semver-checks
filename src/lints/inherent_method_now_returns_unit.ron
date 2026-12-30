@@ -10,15 +10,13 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
-            baseline {
+            # We expect most methods to return a non-unit type.
+            # Start with those that return `()` to limit baseline lookups.
+            current {
                 item {
                     ... on ImplOwner {
-                        visibility_limit @filter(op: "=", value: ["$public"]) @output
-
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
+                        visibility_limit @filter(op: "=", value: ["$public"])
+                        name @output
 
                         # TODO: Decide whether `#[doc(hidden)]` on an inherent impl
                         # affects the public API status of its methods.
@@ -30,9 +28,45 @@ SemverQuery(
                             applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
 
                             method {
-                                method_visibility: visibility_limit @filter(op: "=", value: ["$public"]) @output
-                                method_name: name @output @tag
+                                visibility_limit @filter(op: "=", value: ["$public"])
+                                method_name: name @tag
                                 async @tag(name: "is_async")
+                                public_api_eligible @filter(op: "=", value: ["$true"])
+
+                                return_value {
+                                    is_unit @filter(op: "=", value: ["$true"])
+                                }
+
+                                span_: span @optional {
+                                    filename @output
+                                    begin_line @output
+                                }
+                            }
+                        }
+
+                        # Enumerating paths once per matching method skips owners without one
+                        # and avoids repeating the method search for each reexport.
+                        importable_path {
+                            path @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on ImplOwner {
+                        visibility_limit @filter(op: "=", value: ["$public"]) @output
+
+                        inherent_impl {
+                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
+
+                            method {
+                                method_visibility: visibility_limit
+                                    @filter(op: "=", value: ["$public"])
+                                    @output
+                                method_name: name @filter(op: "=", value: ["%method_name"]) @output
+                                async @filter(op: "=", value: ["%is_async"])
                                 public_api_eligible @filter(op: "=", value: ["$true"])
 
                                 return_value {
@@ -50,40 +84,12 @@ SemverQuery(
                                 }
                             }
                         }
-                    }
-                }
-            }
-            current {
-                item {
-                    ... on ImplOwner {
-                        visibility_limit @filter(op: "=", value: ["$public"])
-                        name @output
-
-                        inherent_impl {
-                            applies_to_all_owner_instantiations @filter(op: "=", value: ["$true"])
-
-                            method {
-                                visibility_limit @filter(op: "=", value: ["$public"])
-                                name @filter(op: "=", value: ["%method_name"])
-                                async @filter(op: "=", value: ["%is_async"])
-                                public_api_eligible @filter(op: "=", value: ["$true"])
-
-                                return_value {
-                                    is_unit @filter(op: "=", value: ["$true"])
-                                }
-
-                                span_: span @optional {
-                                    filename @output
-                                    begin_line @output
-                                }
-                            }
-                        }
 
                         # The adapter looks ahead to `%path` when resolving `item`.
                         # Its index includes hidden reexports, so we still need `public_api`.
                         # Delaying this check avoids enumerating paths for unchanged methods.
                         importable_path {
-                            path @filter(op: "=", value: ["%path"])
+                            path @filter(op: "=", value: ["%path"]) @output
                             public_api @filter(op: "=", value: ["$true"])
                         }
                     }
