@@ -39,13 +39,16 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         enum_name: name @output
 
+                        variant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            name @filter(op: "=", value: ["%variant_name"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the variant still exists.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        variant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
-                            name @filter(op: "=", value: ["%variant_name"])
                         }
                     }
                 }

@@ -14,15 +14,17 @@ SemverQuery(
                     ... on Enum {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         variant {
                             variant_name: name @output @tag
                             public_api_eligible @filter(op: "=", value: ["$true"])
                             attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
+                        }
+
+                        # Check variants once per enum, even if it has several public API paths.
+                        # Look up paths once per matching variant, skipping enums without a match.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
@@ -32,11 +34,6 @@ SemverQuery(
                     ... on Enum {
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         variant {
                             name @filter(op: "=", value: ["%variant_name"])
@@ -48,6 +45,14 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration for variants that are still exhaustive.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

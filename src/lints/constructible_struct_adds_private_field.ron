@@ -22,11 +22,6 @@ SemverQuery(
                         struct_name: name @output
                         struct_type @output @tag
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         field {
                             field_name: name @output @tag
                             visibility_limit @filter(op: "!=", value: ["$public"])
@@ -36,6 +31,13 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # Check fields once per struct, even if it has several public API paths.
+                        # Look up paths once per non-public field, skipping structs without one.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
@@ -54,11 +56,6 @@ SemverQuery(
                         # 1. It needs to not have been marked `#[non_exhaustive]`.
                         attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # 2. It needs to not have had any non-public fields.
                         #
                         # Do not require the fields to be part of public API. Unstable and
@@ -72,6 +69,15 @@ SemverQuery(
                         field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             name @filter(op: "=", value: ["%field_name"])
                             visibility_limit @filter(op: "=", value: ["$public"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the struct already had a non-public field
+                        # or a public field with the same name.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
