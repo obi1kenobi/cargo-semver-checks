@@ -37,11 +37,6 @@ SemverQuery(
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         generic_parameter @fold
                                           @transform(op: "count")
                                           @filter(op: "!=", value: ["%old_lifetimes_count"])
@@ -49,6 +44,14 @@ SemverQuery(
                             ... on GenericLifetimeParameter {
                                 new_lifetimes: name @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration when the lifetime counts agree.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
