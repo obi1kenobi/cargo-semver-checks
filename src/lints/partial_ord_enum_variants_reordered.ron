@@ -45,6 +45,23 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
 
+                        # The baseline checks for a derived `PartialOrd` impl once per enum.
+                        # Here we'd repeat that work for each variant, so check first
+                        # whether the variant changed position.
+                        variant {
+                            name @filter(op: "=", value: ["%variant_name"])
+                            public_api_eligible @filter(op: "=", value: ["$true"])
+                            position
+                                @filter(op: "!=", value: ["%position"])
+                                @output(name: "new_position")
+
+                            span_: span @optional {
+                                filename @output
+                                begin_line @output
+                                end_line @output
+                            }
+                        }
+
                         impl {
                             negative @filter(op: "!=", value: ["$true"])
                             attrs @filter(op: "contains", value: ["$derived"])
@@ -58,21 +75,11 @@ SemverQuery(
                             }
                         }
 
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        variant {
-                            name @filter(op: "=", value: ["%variant_name"])
-                            public_api_eligible @filter(op: "=", value: ["$true"])
-                            position @filter(op: "!=", value: ["%position"]) @output(name: "new_position")
-
-                            span_: span @optional {
-                                filename @output
-                                begin_line @output
-                                end_line @output
-                            }
                         }
                     }
                 }
