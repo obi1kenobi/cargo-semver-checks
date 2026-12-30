@@ -14,11 +14,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # The function takes the same number of const generic
                         # and generic type parameters as before.
                         # Otherwise other lints will trigger instead:
@@ -43,6 +38,13 @@ SemverQuery(
                             }
                         }
 
+                        # Checking paths first would repeat the counts for each public API path.
+                        # Checking them last would repeat the path search for each const parameter.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
+
                         # But a const generic parameter at a specific position in the signature
                         # has become a generic type instead. This is a breaking change.
                         generic_parameter {
@@ -58,11 +60,6 @@ SemverQuery(
                 item {
                     ... on Function {
                         visibility_limit @filter(op: "=", value: ["$public"])
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         generic_parameter @fold
                                           @transform(op: "count")
@@ -84,6 +81,14 @@ SemverQuery(
                                 type_name: name @output
                                 position @filter(op: "=", value: ["%position"])
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration when the parameter order is unchanged.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
