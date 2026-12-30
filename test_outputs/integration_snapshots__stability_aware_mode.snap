@@ -71,8 +71,8 @@ A pub function is now #[doc(hidden)], removing it from the crate's public API.
        impl: https://github.com/obi1kenobi/cargo-semver-checks/tree/[VERSION]/src/lints/function_now_doc_hidden.ron
 
 Failed in:
-  function stable_now_doc_hidden in file src/lib.rs:23
   function stable_item_to_unstable in file src/lib.rs:60
+  function stable_now_doc_hidden in file src/lib.rs:23
 
 --- failure trait_associated_const_default_removed: non-sealed trait removed the default value for an associated constant ---
 
