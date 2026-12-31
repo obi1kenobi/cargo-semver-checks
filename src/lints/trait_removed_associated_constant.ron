@@ -37,13 +37,18 @@ SemverQuery(
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"])
 
+                        associated_constant @fold
+                                            @transform(op: "count")
+                                            @filter(op: "=", value: ["$zero"]) {
+                            name @filter(op: "=", value: ["%associated_constant"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the associated constant still exists.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        associated_constant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
-                            name @filter(op: "=", value: ["%associated_constant"])
                         }
                     }
                 }
