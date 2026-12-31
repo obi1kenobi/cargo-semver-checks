@@ -14,11 +14,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         struct_type @filter(op: "=", value: ["$tuple"])
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # Even if the struct can't be constructed or matched with a tuple pattern
                         # downstream, its pub fields are still usable via `value.0`
                         # and `S { 0: x, .. }`.
@@ -26,6 +21,13 @@ SemverQuery(
                             pub_field_names: name @output
                             visibility_limit @filter(op: "=", value: ["$public"])
                             public_api_eligible @filter(op: "=", value: ["$true"])
+                        }
+
+                        # Check fields once per struct, even if it has several public API paths.
+                        # Skip path enumeration if no public field is eligible for the public API.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
@@ -64,13 +66,16 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
 
+                        field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            visibility_limit @filter(op: "!=", value: ["$public"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip this path check if a non-public field already prevents construction.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
-                            visibility_limit @filter(op: "!=", value: ["$public"])
                         }
                     }
                 }

@@ -17,11 +17,6 @@ SemverQuery(
                         # This ensures we only detect variants that are explicitly marked with #[deprecated].
                         deprecated @filter(op: "!=", value: ["$true"])
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         variant {
                             variant_name: name @output @tag
                             public_api_eligible @filter(op: "=", value: ["$true"])
@@ -32,6 +27,13 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # Check variants once per enum, even if it has several public API paths.
+                        # Look up paths once per matching variant, skipping enums without a match.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

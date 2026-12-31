@@ -39,13 +39,16 @@ SemverQuery(
                         # even if the enum also becomes #[non_exhaustive].
                         attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
 
+                        variant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            name @filter(op: "=", value: ["%variant_name"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the enum already had a variant with this name.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        variant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
-                            name @filter(op: "=", value: ["%variant_name"])
                         }
 
                         variant @fold {

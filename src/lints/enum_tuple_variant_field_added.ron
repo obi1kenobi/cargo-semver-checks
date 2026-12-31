@@ -48,11 +48,6 @@ SemverQuery(
                     ... on Enum {
                         visibility_limit @filter(op: "=", value: ["$public"])
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         variant {
                             ... on TupleVariant {
                                 name @filter(op: "=", value: ["%variant_name"])
@@ -67,6 +62,14 @@ SemverQuery(
 
                                 field @fold @transform(op: "count") @output(name: "field_count")
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the variant already had a field at this index.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
