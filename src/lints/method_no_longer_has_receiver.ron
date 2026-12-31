@@ -15,11 +15,6 @@ SemverQuery(
                         owner_type: __typename @tag @output
                         name @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # The adapter cannot distinguish `impl Reader<u8>` from `impl Reader<u16>`.
                         # If `Reader<u8>::read` disappears while `Reader<u16>::read` stays receiverless,
                         # matching by name would report a receiver loss on the removed method.
@@ -27,6 +22,13 @@ SemverQuery(
                         generic_parameter @fold
                                           @transform(op: "count")
                                           @filter(op: "=", value: ["$zero"])
+
+                        # Checking generic parameters first avoids repeating the count for each reexport.
+                        # Enumerate paths once per nongeneric owner, before expanding its methods.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
 
                         inherent_impl {
                             method {
