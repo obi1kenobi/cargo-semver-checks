@@ -14,15 +14,17 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
                         public_api_sealed @filter(op: "!=", value: ["$true"])
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         method {
                             unsafe @filter(op: "=", value: ["$true"])
                             public_api_eligible @filter(op: "=", value: ["$true"])
                             method_name: name @output @tag
+                        }
+
+                        # Check methods once per trait, even if it has several public API paths.
+                        # Look up paths once per matching method, skipping traits without a match.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
@@ -31,11 +33,6 @@ SemverQuery(
                 item {
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"])
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         method {
                             unsafe @filter(op: "!=", value: ["$true"])
@@ -47,6 +44,14 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged methods.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
