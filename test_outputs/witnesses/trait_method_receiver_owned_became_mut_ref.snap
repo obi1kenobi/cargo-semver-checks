@@ -1,0 +1,50 @@
+---
+source: src/query.rs
+description: "Lint `trait_method_receiver_owned_became_mut_ref` did not have the expected witness output.\nSee https://github.com/obi1kenobi/cargo-semver-checks/blob/main/CONTRIBUTING.md#testing-witnesses\nfor more information."
+---
+[["./test_crates/trait_method_receiver_changes/"]]
+filename = "src/lib.rs"
+begin_line = 16
+hint = """
+fn call<T: trait_method_receiver_changes::PublicTrait>(value: T) {
+    value.self_owned_to_refmut(...);
+}
+"""
+
+[["./test_crates/trait_method_receiver_changes/"]]
+filename = "src/lib.rs"
+begin_line = 138
+hint = """
+trait Caller: trait_method_receiver_changes::BoxedReceiver {
+    fn call(value: Box<Self>) {
+        value.update(...);
+    }
+}
+"""
+
+[["./test_crates/trait_method_receiver_sealedness/"]]
+filename = "src/lib.rs"
+begin_line = 15
+hint = """
+fn call<T: trait_method_receiver_sealedness::UnsealedTrait>(value: T) {
+    value.owned_to_mut(...);
+}
+"""
+
+[["./test_crates/trait_method_receiver_sealedness/"]]
+filename = "src/lib.rs"
+begin_line = 41
+hint = """
+fn call<T: trait_method_receiver_sealedness::PublicApiSealedTrait>(value: T) {
+    value.owned_to_mut(...);
+}
+"""
+
+[["./test_crates/trait_method_receiver_sealedness/"]]
+filename = "src/lib.rs"
+begin_line = 67
+hint = """
+fn call<T: trait_method_receiver_sealedness::UnconditionallySealedTrait>(value: T) {
+    value.owned_to_mut(...);
+}
+"""

@@ -1,7 +1,7 @@
 SemverQuery(
     id: "trait_method_receiver_owned_became_mut_ref",
-    human_readable_name: "trait method receiver changed from owned self to mutable reference",
-    description: "A method in a pub trait changed its receiver from self to &mut self.",
+    human_readable_name: "trait method receiver changed from a value to a mutable reference",
+    description: "A public trait method now takes its receiver by mutable reference instead of by value.",
     required_update: Major,
     lint_level: Deny,
     reference_link: Some("https://doc.rust-lang.org/cargo/reference/semver.html#trait-item-signature"),
@@ -64,9 +64,21 @@ SemverQuery(
         "public": "public",
         "true": true,
     },
-    error_message: "A trait method in an unsealed trait now takes &mut self instead of taking ownership. This breaks calls that use fully-qualified syntax, as well as any downstream implementations of the trait.",
+    error_message: "A trait method now takes its receiver by mutable reference instead of by value. This can break calls on immutable bindings, fully qualified calls, and any downstream impl that defines the method.",
     per_result_error_template: Some(r#"{{join "::" path}}::{{method_name}} now takes &mut {{receiver_kind}} instead of {{receiver_kind}}, in {{span_filename}}:{{span_begin_line}}"#),
-    // `value.method()` would work;
-    // the breakage is `Trait::method(value)` which has to be `Trait::method(&mut value)`
-    witness: None,
+    // With `mut value`, `value.method()` could borrow `value` mutably
+    // and the call would still compile. Even then, `Trait::method(value)`
+    // would have to become `Trait::method(&mut value)`.
+    witness: (
+        // A receiver like `Box<Self>` needs a scope where `Self` names the implementor.
+        hint_template: r#"{{#if (eq receiver_kind "Self")}}fn call<T: {{join "::" path}}>(value: T) {
+    value.{{method_name}}(...);
+}
+{{else}}trait Caller: {{join "::" path}} {
+    fn call(value: {{receiver_kind}}) {
+        value.{{method_name}}(...);
+    }
+}
+{{/if}}"#,
+    ),
 )
