@@ -13,11 +13,6 @@ SemverQuery(
                     ... on ImplOwner {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # The adapter cannot distinguish `impl Reader<u8>` from `impl Reader<u16>`.
                         # If an unsafe method on u8 disappears while its safe sibling on u16 remains,
                         # matching by name would report that the removed method became safe.
@@ -39,6 +34,13 @@ SemverQuery(
                                 }
                             }
                         }
+
+                        # Owners without a matching method need no path lookup.
+                        # Checking methods first also avoids a separate search per reexport.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
                     }
                 }
             }
@@ -48,11 +50,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"])
                         name @output
                         owner_crate_id: crate_id @tag
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         # The current owner must also be nongeneric. A new safe method could apply
                         # only to an instantiation that did not have the old unsafe method.
@@ -80,6 +77,14 @@ SemverQuery(
                                     visibility_limit @filter(op: "=", value: ["$public"])
                                 }
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if we find a matching `unsafe` method.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         # Suppose `Owner` implements traits `A` and `B`.
