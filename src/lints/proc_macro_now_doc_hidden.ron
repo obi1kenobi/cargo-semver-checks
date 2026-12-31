@@ -8,27 +8,17 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
-            baseline {
-                item {
-                    ... on ProcMacro {
-                        kind: __typename @output @tag
-                        visibility_limit @filter(op: "=", value: ["$public"])
-
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-                    }
-                }
-            }
+            # We expect most importable paths to be public API.
+            # Start with the exceptions to limit baseline lookups.
             current {
                 item {
                     ... on ProcMacro {
-                        __typename @filter(op: "=", value: ["%kind"])
+                        kind: __typename @tag
                         name @output
 
+                        # Requiring an importable path ensures the macro is still exported.
                         importable_path {
-                            path @filter(op: "=", value: ["%path"])
+                            path @tag
                             public_api @filter(op: "!=", value: ["$true"])
                         }
 
@@ -36,6 +26,19 @@ SemverQuery(
                             filename @output
                             begin_line @output
                             end_line @output
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on ProcMacro {
+                        kind: __typename @filter(op: "=", value: ["%kind"]) @output
+                        visibility_limit @filter(op: "=", value: ["$public"])
+
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"]) @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

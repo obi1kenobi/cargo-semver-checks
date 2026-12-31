@@ -8,25 +8,17 @@ SemverQuery(
     query: r#"
     {
         CrateDiff {
-            baseline {
-                item {
-                    ... on Macro {
-                        name @output @tag
-
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-                    }
-                }
-            }
+            # We expect most importable paths to be public API.
+            # Start with the exceptions to limit baseline lookups.
             current {
                 item {
                     ... on Macro {
-                        name @filter(op: "=", value: ["%name"])
+                        name @tag
 
+                        # Only exported macros have importable paths.
+                        # A reexport can be hidden even if another path to the macro remains public API.
                         importable_path {
-                            path @filter(op: "=", value: ["%path"])
+                            path @tag
                             public_api @filter(op: "!=", value: ["$true"])
                         }
 
@@ -34,6 +26,18 @@ SemverQuery(
                             filename @output
                             begin_line @output
                             end_line @output
+                        }
+                    }
+                }
+            }
+            baseline {
+                item {
+                    ... on Macro {
+                        name @filter(op: "=", value: ["%name"]) @output
+
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"]) @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
