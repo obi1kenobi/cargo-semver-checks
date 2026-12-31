@@ -43,15 +43,18 @@ SemverQuery(
                         # reports the new variant as a major change instead.
                         attrs @filter(op: "contains", value: ["$non_exhaustive"])
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # Match by name only, so a variant that merely changed kind
                         # (e.g. from a tuple variant to a unit variant) isn't reported as added.
                         variant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             name @filter(op: "=", value: ["%variant_name"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if a variant with this name already existed.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

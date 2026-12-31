@@ -14,11 +14,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
                         name @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         attribute {
                             content {
                                 base @filter(op: "=", value: ["$repr"])
@@ -26,6 +21,13 @@ SemverQuery(
                                     base @filter(op: "regex", value: ["$repr_regex"])
                                 }
                             }
+                        }
+
+                        # Enums without an integer `repr` need no path lookup.
+                        # Checking the attribute first also avoids a separate search per reexport.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
@@ -38,10 +40,6 @@ SemverQuery(
             baseline {
                 item {
                     ... on Enum {
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                        }
-
                         attribute @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             content {
                                 base @filter(op: "=", value: ["$repr"])
@@ -49,6 +47,14 @@ SemverQuery(
                                     base @filter(op: "regex", value: ["$repr_regex"])
                                 }
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Skip path enumeration if the enum already had an integer `repr`.
+                        # Only the current path must be public API. A hidden baseline path
+                        # still identifies the old enum.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
                         }
                     }
                 }

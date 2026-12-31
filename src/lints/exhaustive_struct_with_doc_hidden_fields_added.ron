@@ -14,14 +14,9 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
                         name @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         attrs @filter(op: "not_contains", value: ["$non_exhaustive"])
 
-                        # Ensure there is no private fields.
+                        # Ensure there are no private fields.
 
                         field @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             visibility_limit @filter(op: "!=", value: ["$public"])
@@ -31,6 +26,13 @@ SemverQuery(
 
                         field @fold @transform(op: "count") @filter(op: ">", value: ["$zero"]) {
                             public_api_eligible @filter(op: "!=", value: ["$true"])
+                        }
+
+                        # Run each field check at most once per struct, even with several reexports.
+                        # Skip path enumeration for structs that fail either field check.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
