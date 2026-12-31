@@ -21,11 +21,6 @@ SemverQuery(
                             }
                         }
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         # A baseline Drop implementation already prevents enum-to-integer casts.
                         impl @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             negative @filter(op: "!=", value: ["$true"])
@@ -37,6 +32,13 @@ SemverQuery(
                                     }
                                 }
                             }
+                        }
+
+                        # Enumerating paths earlier would repeat the `Drop` check per reexport.
+                        # Enumerating them later would repeat the path lookup per variant.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         variant {
@@ -57,11 +59,6 @@ SemverQuery(
                 item {
                     ... on Enum {
                         visibility_limit @filter(op: "=", value: ["$public"])
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         # Adding Drop removes cast support rather than changing its numeric result.
                         # We report that in a separate lint.
@@ -109,6 +106,14 @@ SemverQuery(
 
                         variant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
                             attrs @filter(op: "contains", value: ["$non_exhaustive"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration for variants whose discriminants haven't changed.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }

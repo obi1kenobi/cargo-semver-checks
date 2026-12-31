@@ -15,11 +15,6 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
                         enum_name: name @output
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         attribute {
                             old_attr: raw_attribute @output
                             content {
@@ -28,6 +23,13 @@ SemverQuery(
                                     base @filter(op: "regex", value: ["$repr_regex"])
                                 }
                             }
+                        }
+
+                        # Enumerating paths earlier would repeat the `repr` check per reexport.
+                        # Enumerating them later would repeat the path lookup per variant.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         variant {
@@ -44,11 +46,6 @@ SemverQuery(
                 item {
                     ... on Enum {
                         visibility_limit @filter(op: "=", value: ["$public"])
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         attribute {
                             new_attr: raw_attribute @output
@@ -72,6 +69,14 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration for variants whose discriminants haven't changed.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
