@@ -46,11 +46,6 @@ SemverQuery(
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         method {
                             public_api_eligible @filter(op: "=", value: ["$true"])
                             name @filter(op: "=", value: ["%method"])
@@ -72,6 +67,14 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged methods.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
