@@ -13,11 +13,6 @@ SemverQuery(
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"])
 
-                        importable_path {
-                            path @output @tag
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         associated_constant {
                             associated_constant: name @output @tag
                             default @filter(op: "is_null") @output
@@ -28,6 +23,13 @@ SemverQuery(
                                 end_line @output
                             }
                         }
+
+                        # Check associated constants once per trait, even if it has several public API paths.
+                        # Look up paths once per matching associated constant, skipping traits without a match.
+                        importable_path {
+                            path @output @tag
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
                     }
                 }
             }
@@ -37,13 +39,16 @@ SemverQuery(
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
                         public_api_sealed @filter(op: "!=", value: ["$true"])
 
+                        associated_constant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
+                            name @filter(op: "=", value: ["%associated_constant"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration if the trait already had an associated constant with this name.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        associated_constant @fold @transform(op: "count") @filter(op: "=", value: ["$zero"]) {
-                            name @filter(op: "=", value: ["%associated_constant"])
                         }
                     }
                 }
