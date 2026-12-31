@@ -18,7 +18,9 @@ SemverQuery(
                         # Let that lint take precedence.
                         unsafe @filter(op: "!=", value: ["$true"])
 
-                        requires_feature @fold @transform(op: "count") @filter(op: "!=", value: ["$zero"]) {
+                        requires_feature @fold
+                                         @transform(op: "count")
+                                         @filter(op: ">", value: ["$zero"]) {
                             explicit @filter(op: "=", value: ["$true"])
                             feature: name @output
                         }
