@@ -50,12 +50,22 @@ The `baseline` and `current` edges might come in either order, depending on each
 Follow these rules when drafting queries:
 - List scalar & list of scalar properties before edges.
 - Separate logical groups with a blank line.
-- Lints looking for item removals find the item in `baseline` then assert its non-existence in `current`. Lints for additions do the inverse. Lints where something merely changed could be written in either order: always prefer to check the less likely scenario first, to make queries more efficient.
+- Lints looking for item removals find the item in `baseline` then assert its non-existence in `current`. Lints for additions do the inverse.
+- For changes to existing items, prefer to start on the side that leaves fewer candidates
+  to look up in the other crate. For example, when checking for an increase in a count,
+  reject zero counts in `current` before looking up paths. The baseline count can be zero.
 - Use `@tag` to capture data in the query and `%tag` inside `@filter` to reuse it anywhere after the `@tag`.
 - Use `@fold @transform(op: "count")` to assert presence/absence (`= $zero`, `> $zero`, etc.) and to deduplicate results as needed.
 - Multiple inline fragments (`... on X`) cannot be stacked at the same level in a single scope. Either split the logic into separate scopes/folds, or use `__typename` plus a `@filter` for the expected type combination.
 - If a line with multiple directives gets longer than about 100 characters, put each directive on its own line, indented one 4-space step with all directives vertically aligned with each other.
-- Gate results to the public API before following edges: combine `visibility_limit = $public` with `public_api` or `public_api_eligible` as appropriate. Only omit a gate when an inline `#` comment explains why.
+- Gate results to the public API. Combine `visibility_limit = $public` with `public_api` or `public_api_eligible` as appropriate. Only omit a gate when an inline `#` comment explains why.
+- Consider delaying `importable_path` so you can skip types with no matching methods.
+  Weigh how often each order repeats work. Paths first can mean one method search
+  per matching path. Methods first can mean one path enumeration per matching method.
+- The adapter can use a later `path` equality filter on `%path` inside a required
+  `importable_path` edge to resolve `item`. Keep the path's `public_api` filter
+  since the index includes hidden reexports.
+  See [Advanced lint writing](../../CONTRIBUTING.md#advanced-lint-writing).
 - Alias reusable edges with a trailing underscore (`span_`, `abi_`, …) so templates can rely on fields like `span_filename`. An alias applied to an edge acts as a prefix for all output names inside that's edge subtree.
 - When span data is unavailable, emit an explicit ordering key (for example, re-outputting a name) to keep deterministic result ordering. See the `feature_missing` lint for an example.
 - When multiple spans are emitted, the span that appears in the diagnostic should be aliased with `span_` while the other spans should have an appropriate prefix describing their nature: `baseline_span_`, `current_span_`, `non_matching_span_`, etc.
