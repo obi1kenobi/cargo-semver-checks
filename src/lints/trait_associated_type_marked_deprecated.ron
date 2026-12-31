@@ -17,12 +17,6 @@ SemverQuery(
                         # This ensures we only detect types that are explicitly marked with #[deprecated].
                         deprecated @filter(op: "!=", value: ["$true"])
 
-
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         associated_type {
                             associated_type: name @output @tag
                             public_api_eligible @filter(op: "=", value: ["$true"])
@@ -33,6 +27,13 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # Check associated types once per trait, even if it has several public API paths.
+                        # Look up paths once per matching associated type, skipping traits without a match.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
