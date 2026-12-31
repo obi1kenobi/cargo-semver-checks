@@ -15,6 +15,18 @@ source: src/query.rs
       "span_filename": String("src/lib.rs"),
       "visibility_limit": String("public"),
     },
+    {
+      "method_name": String("update"),
+      "path": List([
+        String("trait_method_receiver_changes"),
+        String("BoxedReceiver"),
+      ]),
+      "receiver_kind": String("Box<Self>"),
+      "span_begin_line": Uint64(138),
+      "span_end_line": Uint64(138),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
   ],
   "./test_crates/trait_method_receiver_sealedness/": [
     {

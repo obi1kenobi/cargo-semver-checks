@@ -131,3 +131,9 @@ pub trait SealSuper {}
 mod private {
     pub trait Sealed {}
 }
+
+// Without `Sized`, changing the receiver from `Box<Self>` to `&mut Box<Self>`
+// would also trigger `trait_no_longer_dyn_compatible`.
+pub trait BoxedReceiver: Sized {
+    fn update(self: Box<Self>, _: u32) {}
+}
