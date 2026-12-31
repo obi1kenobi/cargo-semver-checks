@@ -34,13 +34,16 @@ SemverQuery(
                         function_name: name @output
                         async @filter(op: "=", value: ["%is_async"])
 
+                        return_value {
+                            is_unit @filter(op: "=", value: ["$true"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged functions.
                         importable_path {
                             path @filter(op: "=", value: ["%path"])
                             public_api @filter(op: "=", value: ["$true"])
-                        }
-
-                        return_value {
-                            is_unit @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {
