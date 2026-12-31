@@ -5,6 +5,7 @@
 - [Running `cargo test` for the first time](#running-cargo-test-for-the-first-time)
 - [Adding a new lint](#adding-a-new-lint)
 - [Development Environment](#development-environment)
+- [Advanced lint writing](#advanced-lint-writing)
 
 ## Making your first contribution
 
@@ -89,10 +90,10 @@ This has several advantages:
   logic errors (neither does Rust 😅), but like Rust it has a strong tendency
   to "work correctly as soon as it compiles."
 - **Fast performance without complex code.** Trustfall enables efficient lazy evaluation of queries
-  without any cloning of rustdoc JSON data and without `unsafe`. The obvious way to write queries
-  is also the fast way.
+  without any cloning of rustdoc JSON data and without `unsafe`. You can often avoid repeated work
+  by [changing the order of checks in a lint](#advanced-lint-writing).
 - **Optimizations are decoupled from queries.** When a new optimization (e.g. some caching)
-  is added to  `cargo-semver-checks` (or even Trustfall itself), all queries automatically
+  is added to `cargo-semver-checks` (or even Trustfall itself), many queries can
   benefit from it without needing any changes.
 
 ### Future functionality made easier by the query-based approach
@@ -452,3 +453,121 @@ by offering schema-aware autocomplete and other functionality.
 To make this work, you'll need to point it to a schema file. The schema and Trustfall adapter
 `cargo-semver-checks` uses are defined in the `trustfall-rustdoc-adapter` crate:
 https://github.com/obi1kenobi/trustfall-rustdoc-adapter
+
+## Advanced lint writing
+
+### Which edge should you follow first?
+
+To compare the ABIs of public inherent methods across releases, you need both
+a public API path to the type and a method to compare. Suppose a type in `baseline`
+has just one importable path, which is public API, plus a single inherent impl
+with 20 methods. All 20 pass the query's filters.
+
+You can check the path first or the methods first. Either way, the query visits
+each method once. How many times does it visit the path?
+
+| Order of edges on the type             | Path visits | Method visits |
+| -------------------------------------- | ----------: | ------------: |
+| `importable_path` then `inherent_impl` |           1 |            20 |
+| `inherent_impl` then `importable_path` |          20 |            20 |
+
+Trustfall follows these two edges in the order you write them. It follows the
+second once for **each row** the first produces.
+Starting with `importable_path` gives one row. Starting with `inherent_impl`
+and following `method` inside it gives one row per matching method, so the query
+visits the same path 20 times. That's why
+[`inherent_method_changed_abi`](src/lints/inherent_method_changed_abi.ron) checks paths
+first in `baseline`.
+
+Now consider [`inherent_method_now_variadic`](src/lints/inherent_method_now_variadic.ron).
+This lint starts in `current`. An inherent method can move to a trait, so the lint
+uses `impl` to search both inherent and trait impls.
+
+Suppose a non-generic type has four importable paths, all public API. Each pass
+through its impls visits 20 methods. Only one passes the filters in the initial
+search for variadic methods.
+
+| Order of edges on the type    | Path visits | Method visits |
+| ----------------------------- | ----------: | ------------: |
+| `importable_path` then `impl` |           4 |            80 |
+| `impl` then `importable_path` |           4 |            20 |
+
+Putting paths first runs the initial search four times, once per path. This lint
+checks methods first, so only the matching method leads to the four paths.
+If no method passes the `c_variadic` filter, the query skips those paths entirely.
+
+### How can you find a type before checking its paths?
+
+Look at the `current` half of [`inherent_method_changed_abi`](src/lints/inherent_method_changed_abi.ron).
+It checks the method name and ABI before following `importable_path`.
+Does that mean searching every type in the current crate for each baseline method?
+
+The baseline query saves the type's path with `path @tag`. A type in `current` can
+only match if one of its paths equals that tagged (saved) value, `%path`. So when resolving
+`item`, the rustdoc adapter can look ahead to the equality filter and use its index
+to find candidate types by path. If the method's ABI is unchanged, the query skips
+enumerating the current type's paths.
+
+Keep both filters on the same path, even with the index lookup.
+
+```graphql
+importable_path {
+    path @filter(op: "=", value: ["%path"])
+    public_api @filter(op: "=", value: ["$true"])
+}
+```
+
+For example, [`struct_now_doc_hidden`](src/lints/struct_now_doc_hidden.ron) tags a path
+outside the public API in `current` and uses these same filters in `baseline` to check
+whether that path used to be public API.
+
+Suppose `api::Client` is public API in both releases. Both also reexport the struct
+as `api::LegacyClient`, and neither deprecates that reexport. In `current`, the
+reexport is `#[doc(hidden)]`, so the query tags `api::LegacyClient` as `%path`.
+
+- If the reexport was public API in `baseline`, it passes both filters and
+  the query returns `api::LegacyClient`.
+- If the reexport was already hidden, the index still finds the struct.
+  `api::Client` is public API but fails the equality check. `api::LegacyClient`
+  matches `%path` but fails the `public_api` check. Neither path passes both
+  filters, so the query returns no rows.
+
+### Which crate version should you start with, `current` or `baseline`?
+
+For a change to an existing item, prefer the direction that requires fewer lookups
+in the other crate. Suppose `baseline` has 1,000 public API paths to structs.
+In `current`, just 10 of the importable paths to structs fall outside the public API.
+[`struct_now_doc_hidden`](src/lints/struct_now_doc_hidden.ron) starts with those
+10 paths in `current` and checks whether they were public API in `baseline`.
+Starting in `baseline` would require 1,000 lookups.
+
+Sometimes you can rule out a match before looking up any paths. These two lints
+count type parameters first in their starting crate, but they start on opposite sides.
+
+- [`trait_allows_fewer_generic_type_params`](src/lints/trait_allows_fewer_generic_type_params.ron)
+  starts in `baseline`. A trait that allowed zero type parameters can't allow fewer.
+- [`trait_requires_more_generic_type_params`](src/lints/trait_requires_more_generic_type_params.ron)
+  starts in `current`. A trait that now requires zero type parameters can't require more
+  than it used to.
+
+On the starting side, `@fold @transform(op: "count")` gives one count per trait,
+including zero if no parameters match. Both lints discard rows with a zero count using
+`@filter(op: ">", value: ["$zero"])`.
+
+The count on the other side can be zero. Changing `trait Parse<T = ()>` to
+`trait Parse<T>` leaves the allowed count at one (defaulted parameters can
+be supplied explicitly, so `Parse<Foo>` was already legal) but raises the required count
+from zero to one. Filtering out zero on both sides would miss that change.
+
+### Checking a rewrite
+
+Keep each `@tag` before its uses to ensure the query is still valid.
+Run `cargo test` and compare the full results, including repeated rows,
+spans and witness hints. For a path check, try setting `doc(hidden)`
+on one reexport while another path remains public API.
+
+Time the lint on crates where the condition you're checking is rare and on crates
+where it's common. For method lints, vary both the number of matching methods
+and the number of public API paths per type.
+
+Above all else, use good judgment.
