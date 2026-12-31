@@ -13,11 +13,6 @@ SemverQuery(
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"]) @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         method {
                             method_name: name @output @tag
                             public_api_eligible @filter(op: "=", value: ["$true"])
@@ -27,6 +22,13 @@ SemverQuery(
                                 receiver_kind: kind @tag @output
                             }
                         }
+
+                        # Check methods once per trait, even if it has several public API paths.
+                        # Look up paths once per matching method, skipping traits without a match.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
+                        }
                     }
                 }
             }
@@ -34,11 +36,6 @@ SemverQuery(
                 item {
                     ... on Trait {
                         visibility_limit @filter(op: "=", value: ["$public"])
-
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
 
                         method {
                             name @filter(op: "=", value: ["%method_name"])
@@ -54,6 +51,14 @@ SemverQuery(
                                 begin_line @output
                                 end_line @output
                             }
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Skip path enumeration for methods whose receiver is unchanged.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
