@@ -36,15 +36,18 @@ SemverQuery(
                         deprecated @filter(op: "!=", value: ["$true"])
                         struct_name: name @output
 
-                        importable_path {
-                            path @filter(op: "=", value: ["%path"])
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         field {
                             name @filter(op: "=", value: ["%field_name"])
                             public_api_eligible @filter(op: "=", value: ["$true"])
                             deprecated @filter(op: "=", value: ["$true"])
+                        }
+
+                        # The adapter looks ahead to `%path` when resolving `item`.
+                        # Its index includes hidden reexports, so we still need `public_api`.
+                        # Delaying this check avoids enumerating paths for unchanged fields.
+                        importable_path {
+                            path @filter(op: "=", value: ["%path"])
+                            public_api @filter(op: "=", value: ["$true"])
                         }
 
                         span_: span @optional {

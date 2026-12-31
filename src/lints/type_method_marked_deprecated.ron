@@ -15,11 +15,6 @@ SemverQuery(
                         name @output
                         owner_type: __typename @tag @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         inherent_impl {
                             # Require both impls to cover every instantiation of their respective owners.
                             # If `Reader<u8>::read` disappears while `Reader<u16>::read` stays deprecated,
@@ -40,6 +35,13 @@ SemverQuery(
                                     end_line @output
                                 }
                             }
+                        }
+
+                        # Owners without a matching method need no path lookup.
+                        # Checking methods first also avoids a separate search per reexport.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
