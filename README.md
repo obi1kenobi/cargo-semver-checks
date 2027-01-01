@@ -178,6 +178,9 @@ This behavior can be overridden. Checked feature set can be changed to:
 
 Additionally, features can be enabled one-by-one, using flags `--features`, `--baseline-features` and `--current-features`.
 
+Default features are just the feature named `default`, so they can be enabled the same way:
+`--only-explicit-features --baseline-features default` checks the baseline with only its default features, and the current version with no features.
+
 For example, consider crate [serde](https://github.com/serde-rs/serde), with the following features (per v1.0.163):
 
 - `std` - the crate's only default feature,
@@ -192,6 +195,7 @@ For example, consider crate [serde](https://github.com/serde-rs/serde), with the
 | `--default-features`                           | `std`                                      | The crate has only one default feature.                            |
 | `--default-features --features derive`         | `std`, `derive`                            | Feature `derive` is used along with crate's default features.      |
 | `--only-explicit-features`                     | none                                       | No explicit features are passed.                                   |
+| `--only-explicit-features --features default`  | `std`                                      | Feature `default` enables the crate's default features.            |
 | `--only-explicit-features --features unstable` | `unstable`                                 | All features can be added explicitly, regardless of their name.    |
 
 ### My crate uses `--cfg` conditional compilation. Can `cargo-semver-checks` scan it?
