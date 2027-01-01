@@ -14,7 +14,9 @@ mod witness_gen;
 use anyhow::Context;
 use cargo_metadata::PackageId;
 use clap::ValueEnum;
-use data_generation::{DataStorage, IntoTerminalResult as _, TerminalError};
+use data_generation::{
+    CacheSettings, DataStorage, IntoTerminalResult as _, LoadedRustdoc, TerminalError,
+};
 use directories::ProjectDirs;
 use itertools::Itertools;
 use serde::Serialize;
@@ -1001,56 +1003,65 @@ fn generate_crate_data(
     current_loader: &rustdoc_gen::StatefulRustdocGenerator<'_, rustdoc_gen::ReadyState<'_>>,
     baseline_loader: &rustdoc_gen::StatefulRustdocGenerator<'_, rustdoc_gen::ReadyState<'_>>,
 ) -> Result<DataStorage, TerminalError> {
-    let current_crate = current_loader.load_rustdoc(
+    load_matching_rustdocs(
         config,
-        generation_settings,
-        data_generation::CacheSettings::ReadWrite(()),
-    )?;
+        &current_loader.get_crate_data().name,
+        &baseline_loader.get_crate_data().name,
+        |cfg, cache| current_loader.load_rustdoc(cfg, generation_settings, cache),
+        |cfg, cache| baseline_loader.load_rustdoc(cfg, generation_settings, cache),
+    )
+}
 
-    let baseline_crate_name = &baseline_loader.get_crate_data().name;
-    let current_rustdoc_version = current_crate.version();
+fn load_matching_rustdocs(
+    config: &mut GlobalConfig,
+    current_crate_name: &str,
+    baseline_crate_name: &str,
+    mut load_current: impl FnMut(
+        &mut GlobalConfig,
+        CacheSettings<()>,
+    ) -> Result<LoadedRustdoc, TerminalError>,
+    mut load_baseline: impl FnMut(
+        &mut GlobalConfig,
+        CacheSettings<()>,
+    ) -> Result<LoadedRustdoc, TerminalError>,
+) -> Result<DataStorage, TerminalError> {
+    let mut current = load_current(config, CacheSettings::ReadWrite(()))?;
+    let mut baseline = load_baseline(config, CacheSettings::ReadWrite(()))?;
 
-    let baseline_crate = {
-        let mut baseline_crate = baseline_loader.load_rustdoc(
-            config,
-            generation_settings,
-            data_generation::CacheSettings::ReadWrite(()),
-        )?;
+    // A cached rustdoc JSON may have been produced by a different toolchain; if its
+    // format version doesn't match the other crate, regenerate the cached artifact.
+    //
+    // Fix for: https://github.com/obi1kenobi/cargo-semver-checks/issues/415
+    if baseline.storage.version() != current.storage.version() && baseline.from_cache {
+        config
+            .shell_status(
+                "Removing",
+                format_args!("stale cached baseline rustdoc for {baseline_crate_name}"),
+            )
+            .into_terminal_result()?;
+        baseline = load_baseline(config, CacheSettings::WriteOnly(()))?;
+    }
+    if baseline.storage.version() != current.storage.version() && current.from_cache {
+        config
+            .shell_status(
+                "Removing",
+                format_args!("stale cached current rustdoc for {current_crate_name}"),
+            )
+            .into_terminal_result()?;
+        current = load_current(config, CacheSettings::WriteOnly(()))?;
+    }
 
-        // The baseline rustdoc JSON may have been cached; ensure its rustdoc version matches
-        // the version emitted by the currently-installed toolchain.
-        //
-        // The baseline and current rustdoc JSONs should have the same version.
-        // If the baseline rustdoc version doesn't match, delete the cached baseline and rebuild it.
-        //
-        // Fix for: https://github.com/obi1kenobi/cargo-semver-checks/issues/415
-        if baseline_crate.version() != current_rustdoc_version {
-            let crate_name = baseline_crate_name;
-            config
-                .shell_status(
-                    "Removing",
-                    format_args!("stale cached baseline rustdoc for {crate_name}"),
-                )
-                .into_terminal_result()?;
+    let (cur, base) = (current.storage.version(), baseline.storage.version());
+    if base != cur {
+        return Err(TerminalError::Other(anyhow::anyhow!(
+            "cannot compare rustdoc JSON with mismatched format versions: \
+             current is v{cur}, baseline is v{base}\n\
+             note: both current and baseline rustdoc JSON must use the same format version \
+             (for example, by using the same Rust toolchain to generate both)"
+        )));
+    }
 
-            baseline_crate = baseline_loader.load_rustdoc(
-                config,
-                generation_settings,
-                data_generation::CacheSettings::WriteOnly(()),
-            )?;
-
-            assert_eq!(
-                baseline_crate.version(),
-                current_rustdoc_version,
-                "Deleting and regenerating the baseline JSON file did not resolve the rustdoc \
-                 version mismatch."
-            );
-        }
-
-        baseline_crate
-    };
-
-    Ok(DataStorage::new(current_crate, baseline_crate))
+    Ok(DataStorage::new(current.storage, baseline.storage))
 }
 
 fn manifest_path(project_root: &Path) -> anyhow::Result<PathBuf> {
@@ -1118,4 +1129,102 @@ fn get_target_dir_from_project_root(source: &RustdocSource) -> anyhow::Result<Op
         RustdocSource::Rustdoc(_path) => None,
         RustdocSource::VersionFromRegistry(_version) => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type LoadSeq<'a> = &'a [(u32, bool)];
+    struct TempDir(PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs_err::remove_dir_all(&self.0);
+        }
+    }
+
+    fn run_with_stderr<T>(dir: &Path, f: impl FnOnce(&mut GlobalConfig) -> T) -> (T, String) {
+        let log = dir.join("stderr.txt");
+        let mut cfg = GlobalConfig::new();
+        let file = fs_err::File::create(&log).expect("failed to create stderr file");
+        cfg.set_log_level(Some(log::Level::Info));
+        cfg.set_stderr(Box::new(file)).set_err_color_choice(false);
+        let res = f(&mut cfg);
+        drop(cfg);
+        let err = fs_err::read_to_string(&log).expect("failed to read captured stderr");
+        (res, err)
+    }
+
+    #[test]
+    fn mismatched_rustdoc_format_versions_and_stale_cache_handling() {
+        let dir = TempDir(std::env::temp_dir().join(format!("csc-{:x}", rand::random::<u128>())));
+        fs_err::create_dir(&dir.0).expect("failed to create test temp dir");
+        let path = |v: u32| dir.0.join(format!("v{v}.json"));
+        for v in [60, 61] {
+            let json = format!(
+                r#"{{"root":0,"includes_private":false,"index":{{"0":{{"id":0,"crate_id":0,"name":"demo","visibility":"public","links":{{}},"attrs":[],
+"inner":{{"module":{{"is_crate":true,"items":[],"is_stripped":false}}}}}}}},"paths":{{"0":{{"crate_id":0,"path":["demo"],"kind":"module"}},
+"1":{{"crate_id":1,"path":["core","marker","Sized"],"kind":"trait"}}}},"external_crates":{{"1":{{"name":"core","path":""}}}},"target":{{"triple":"x86_64-unknown-linux-gnu","target_features":[]}},"format_version":{v}}}"#
+            );
+            fs_err::write(path(v), json).expect("failed to write rustdoc fixture");
+        }
+        let assert_mismatch = |err: &anyhow::Error, cur: u32, base: u32| {
+            let msg = format!("{err:#}");
+            let expected = format!("current is v{cur}, baseline is v{base}");
+            assert!(msg.contains("mismatched format versions"), "{msg}");
+            assert!(msg.contains(&expected), "{msg}");
+        };
+
+        for (cur, base) in [(60, 60), (61, 61), (60, 61), (61, 60)] {
+            let (res, stderr) = run_with_stderr(&dir.0, |cfg| {
+                let mut check = Check::new(Rustdoc::from_path(path(cur)));
+                check
+                    .set_baseline(Rustdoc::from_path(path(base)))
+                    .check_release(cfg)
+            });
+            match res {
+                Ok(report) if cur == base => assert!(report.success()),
+                Err(err) if cur != base => assert_mismatch(&err, cur, base),
+                other => panic!("unexpected result for ({cur}, {base}): {other:?}"),
+            }
+            assert!(!stderr.contains("stale cached"), "{stderr}");
+        }
+
+        let cases: &[(LoadSeq<'_>, LoadSeq<'_>, &str)] = &[
+            (&[(61, false)], &[(60, true), (61, false)], "baseline"),
+            (&[(60, true), (61, false)], &[(61, false)], "current"),
+            (&[(60, false)], &[(61, true), (61, false)], "baseline"),
+            (&[(61, false)], &[(60, false)], ""),
+        ];
+        for &(cur_seq, base_seq, stale_kind) in cases {
+            let next = |seq: LoadSeq<'_>, idx: &mut usize, cache: CacheSettings<()>| {
+                assert_eq!(matches!(cache, CacheSettings::ReadWrite(())), *idx == 0);
+                assert_eq!(matches!(cache, CacheSettings::WriteOnly(())), *idx > 0);
+                let &(ver, from_cache) = seq.get(*idx).expect("unexpected extra load");
+                *idx += 1;
+                let data = trustfall_rustdoc::load_rustdoc(&path(ver), None).expect("load rustdoc");
+                Ok(LoadedRustdoc::new(data, from_cache))
+            };
+            let (mut ci, mut bi) = (0, 0);
+            let (res, stderr) = run_with_stderr(&dir.0, |cfg| {
+                let cur_fn = |_: &mut GlobalConfig, c| next(cur_seq, &mut ci, c);
+                let base_fn = |_: &mut GlobalConfig, c| next(base_seq, &mut bi, c);
+                load_matching_rustdocs(cfg, "demo", "demo", cur_fn, base_fn)
+            });
+            assert_eq!((ci, bi), (cur_seq.len(), base_seq.len()));
+            let (cv, bv) = (cur_seq[ci - 1].0, base_seq[bi - 1].0);
+            match res {
+                Ok(s) if cv == bv => {
+                    assert_eq!(s.current_crate().version(), cv);
+                    assert_eq!(s.baseline_crate().version(), bv);
+                }
+                Err(TerminalError::Other(err)) if cv != bv => assert_mismatch(&err, cv, bv),
+                other => panic!("unexpected result for ({cv}, {bv}): {other:?}"),
+            }
+            let hits = stderr.matches("stale cached").count();
+            assert_eq!(hits, usize::from(!stale_kind.is_empty()), "{stderr}");
+            let msg = format!("stale cached {stale_kind} rustdoc for demo");
+            assert!(stale_kind.is_empty() || stderr.contains(&msg), "{stderr}");
+        }
+    }
 }
