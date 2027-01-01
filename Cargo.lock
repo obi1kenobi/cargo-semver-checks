@@ -342,6 +342,7 @@ dependencies = [
  "sha2",
  "similar-asserts",
  "tame-index",
+ "tempfile",
  "tikv-jemallocator",
  "toml",
  "trustfall",

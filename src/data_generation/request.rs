@@ -394,7 +394,7 @@ impl<'a> CrateDataRequest<'a> {
             self.build_path_slug(&build_environment)
                 .into_terminal_result()?,
         );
-        let (data_path, metadata) = super::generate::generate_rustdoc(
+        let doc = super::generate::generate_rustdoc(
             self,
             &build_dir,
             generation_settings,
@@ -406,7 +406,7 @@ impl<'a> CrateDataRequest<'a> {
         // If the cache doesn't need to be populated, this returns `Ok(false)`.
         // Errors are genuine failures to populate the cache, such as I/O problems.
         let mut clean_up_build_dir = false;
-        match cache.populate(data_path.as_path(), &metadata) {
+        match cache.populate(&doc.json, &doc.metadata) {
             // Populated the cache.
             Ok(true) => {
                 callbacks.rustdoc_cache_populated();
@@ -426,7 +426,10 @@ impl<'a> CrateDataRequest<'a> {
 
         // This time, failure to read the rustdoc is fatal.
         callbacks.parse_rustdoc_start(false);
-        let data = load_rustdoc_with_optional_metadata(&data_path, metadata, &mut callbacks)
+        let data = load_rustdoc_with_optional_metadata(&doc.json, doc.metadata, &mut callbacks)
+            .inspect_err(|_| {
+                let _ = doc.output_dir.keep();
+            })
             .into_terminal_result()?;
         callbacks.parse_rustdoc_success(false);
 
@@ -458,7 +461,9 @@ impl<'a> CrateDataRequest<'a> {
         ))
     }
 
-    /// A path-safe unique identifier for the generated rustdoc artifact.
+    /// A path-safe key for registry cache entries and placeholder directories.
+    /// The key omits local source paths and contents, so two builds with
+    /// the same key can produce different rustdoc JSON.
     fn artifact_slug(&self, build_environment: &RustdocBuildEnvironment) -> anyhow::Result<String> {
         Ok(format!(
             "{}-{}-{}-{}",

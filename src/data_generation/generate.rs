@@ -118,13 +118,23 @@ impl GenerationSettings {
     }
 }
 
+/// Each build owns a separate JSON file, even with a shared Cargo target directory.
+pub(super) struct GeneratedRustdoc {
+    pub(super) json: PathBuf,
+    /// Metadata for the placeholder project, which depends on the crate being checked.
+    pub(super) metadata: cargo_metadata::Metadata,
+    /// Dropping this directory deletes the JSON. Keep it if loading fails
+    /// so the generated file remains available for inspection.
+    pub(super) output_dir: tempfile::TempDir,
+}
+
 pub(super) fn generate_rustdoc(
     request: &CrateDataRequest<'_>,
     build_dir: &Path,
     settings: GenerationSettings,
     build_environment: &RustdocBuildEnvironment,
     callbacks: &mut CallbackHandler<'_>,
-) -> Result<(PathBuf, cargo_metadata::Metadata), TerminalError> {
+) -> Result<GeneratedRustdoc, TerminalError> {
     let crate_name = request.kind.name().into_terminal_result()?;
     let version = request.kind.version().into_terminal_result()?;
 
@@ -182,14 +192,24 @@ pub(super) fn generate_rustdoc(
     let metadata = cargo_metadata::MetadataCommand::new()
         .manifest_path(&placeholder_manifest_path)
         .exec()?;
-    let placeholder_target_directory = metadata.target_directory.as_path().as_std_path().to_owned();
-    let target_dir = placeholder_target_directory.as_path();
 
-    let rustdoc_data = run_cargo_doc(
+    // With a shared target directory, both "current" and "baseline" builds
+    // could possibly write to `doc/<lib>.json`, clobbering each other.
+    //
+    // Isolate each output so it cannot overwrite the other version
+    // before parsing or clobber an explicit `--baseline-rustdoc` input.
+    // Keep it outside the placeholder directory, which another check of the
+    // same registry crate can remove after populating the cache.
+    let tmp_dir = build_dir.with_file_name("tmp");
+    fs_err::create_dir_all(&tmp_dir)?;
+    let output_dir = tempfile::Builder::new()
+        .prefix(&format!("{crate_name}-{version}-"))
+        .tempdir_in(tmp_dir)?;
+    let json = run_cargo_doc(
         request,
         &metadata,
         &placeholder_manifest_path,
-        target_dir,
+        output_dir.path(),
         crate_name,
         version.as_ref(),
         &settings,
@@ -197,7 +217,11 @@ pub(super) fn generate_rustdoc(
         callbacks,
     )?;
 
-    Ok((rustdoc_data, metadata))
+    Ok(GeneratedRustdoc {
+        json,
+        metadata,
+        output_dir,
+    })
 }
 
 fn produce_repro_workspace_shell_commands(request: &CrateDataRequest<'_>) -> String {
@@ -551,6 +575,25 @@ fn run_cargo_doc(
     //       of the placeholder project.
     callbacks.generate_rustdoc_start();
     let mut cmd = std::process::Command::new("cargo");
+
+    // Cargo defaults `build.build-dir` to `build.target-dir`. Keep using
+    // the original directory for dependencies when redirecting rustdoc
+    // output. An independently configured build directory stays in effect.
+    let build_dir = metadata
+        .build_directory
+        .as_deref()
+        .context("missing Cargo build directory, which requires Cargo 1.91 or newer")
+        .into_terminal_result()?;
+
+    // Cargo treats braces in `build.build-dir` as template variables.
+    // For paths with literal braces, leave Cargo's choice in effect
+    // even if that means rebuilding dependencies.
+    if build_dir == metadata.target_directory && !build_dir.as_str().contains(['{', '}']) {
+        // Setting `CARGO_BUILD_BUILD_DIR` would also affect the build script's environment.
+        let path = toml::Value::from(build_dir.as_str());
+        cmd.arg("--config").arg(format!("build.build-dir={path}"));
+    }
+
     cmd.env("RUSTC_BOOTSTRAP", "1")
         .env(
             "RUSTDOCFLAGS",
