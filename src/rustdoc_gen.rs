@@ -320,13 +320,7 @@ pub(crate) fn generate_rustdoc(
     let cache_dir = target_root.join("cache");
     let cache_settings = cache_settings.with_path(cache_dir.as_path());
 
-    let mut callbacks = crate::callbacks::Callbacks::new(config);
-    data_request.resolve(
-        &target_root,
-        cache_settings,
-        generation_settings,
-        &mut callbacks,
-    )
+    data_request.resolve(&target_root, cache_settings, generation_settings, config)
 }
 
 pub(crate) enum RustdocGenerator {
