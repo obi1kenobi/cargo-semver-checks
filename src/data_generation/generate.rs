@@ -9,7 +9,7 @@ use crate::data_generation::request::RequestKind;
 use crate::util::atomic_write;
 
 use super::error::{IntoTerminalResult as _, TerminalError};
-use super::progress::CallbackHandler;
+use super::progress::{CrateInfo, ProgressCallbacks};
 use super::request::CrateDataRequest;
 
 const EXTRA_RUSTDOCFLAGS: &str = "-Z unstable-options --document-private-items --document-hidden-items --output-format=json --cap-lints=allow";
@@ -128,20 +128,23 @@ pub(super) struct GeneratedRustdoc {
     pub(super) output_dir: tempfile::TempDir,
 }
 
+/// `krate` must describe `request`. Cargo uses its name and version to select
+/// the package to document from the placeholder project's dependencies.
 pub(super) fn generate_rustdoc(
     request: &CrateDataRequest<'_>,
+    krate: &CrateInfo<'_>,
     build_dir: &Path,
     settings: GenerationSettings,
     build_environment: &RustdocBuildEnvironment,
-    callbacks: &mut CallbackHandler<'_>,
+    callbacks: &mut dyn ProgressCallbacks,
 ) -> Result<GeneratedRustdoc, TerminalError> {
-    let crate_name = request.kind.name().into_terminal_result()?;
-    let version = request.kind.version().into_terminal_result()?;
+    let crate_name = krate.name;
+    let version = &krate.version;
 
     // Generate an empty placeholder project with a dependency on the crate
     // whose rustdoc we need. We take this indirect generation path to avoid issues like:
     // https://github.com/obi1kenobi/cargo-semver-checks/issues/167#issuecomment-1382367128
-    callbacks.generate_placeholder_project_start();
+    callbacks.generate_placeholder_project_start(krate);
     let placeholder_manifest = create_placeholder_rustdoc_manifest(request)
         .context("failed to create placeholder manifest")
         .into_terminal_result()?;
@@ -149,7 +152,7 @@ pub(super) fn generate_rustdoc(
         save_placeholder_rustdoc_manifest(build_dir, placeholder_manifest)
             .context("failed to save placeholder rustdoc manifest")
             .into_terminal_result()?;
-    callbacks.generate_placeholder_project_success();
+    callbacks.generate_placeholder_project_success(krate);
 
     if matches!(request.kind, RequestKind::LocalProject(..)) {
         // We have to run `cargo update` inside the newly-generated project, to ensure
@@ -207,11 +210,10 @@ pub(super) fn generate_rustdoc(
         .tempdir_in(tmp_dir)?;
     let json = run_cargo_doc(
         request,
+        krate,
         &metadata,
         &placeholder_manifest_path,
         output_dir.path(),
-        crate_name,
-        version.as_ref(),
         &settings,
         build_environment,
         callbacks,
@@ -554,15 +556,16 @@ fn run_cargo_update(
 #[allow(clippy::too_many_arguments)]
 fn run_cargo_doc(
     request: &CrateDataRequest<'_>,
+    krate: &CrateInfo<'_>,
     metadata: &cargo_metadata::Metadata,
     placeholder_manifest_path: &Path,
     target_dir: &Path,
-    crate_name: &str,
-    version: &str,
     settings: &GenerationSettings,
     build_environment: &RustdocBuildEnvironment,
-    callbacks: &mut CallbackHandler<'_>,
+    callbacks: &mut dyn ProgressCallbacks,
 ) -> Result<PathBuf, TerminalError> {
+    let crate_name = krate.name;
+    let version = krate.version.as_ref();
     let pkg_spec = format!("{crate_name}@{version}");
 
     // Run the rustdoc generation command on the placeholder crate,
@@ -573,7 +576,8 @@ fn run_cargo_doc(
     //       To generate rustdoc for our intended crate with features enabled,
     //       those features must be enabled on the dependency in the `Cargo.toml`
     //       of the placeholder project.
-    callbacks.generate_rustdoc_start();
+    callbacks.generate_rustdoc_start(krate);
+    let start = std::time::Instant::now();
     let mut cmd = std::process::Command::new("cargo");
 
     // Cargo defaults `build.build-dir` to `build.target-dir`. Keep using
@@ -750,7 +754,7 @@ in the metadata and stderr didn't mention it was lacking a lib target. This is p
 
         let json_path = rustdoc_dir.join(format!("{rustdoc_json_file_name}.json"));
         if json_path.exists() {
-            callbacks.generate_rustdoc_success();
+            callbacks.generate_rustdoc_success(krate, start.elapsed());
             return Ok(json_path);
         } else {
             return Err(TerminalError::Other(anyhow::anyhow!(

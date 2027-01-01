@@ -14,7 +14,7 @@ use crate::util::{atomic_write, slugify};
 
 use super::error::{IntoTerminalResult, TerminalError};
 use super::generate::{GenerationSettings, RustdocBuildEnvironment};
-use super::progress::{CallbackHandler, ProgressCallbacks};
+use super::progress::{CrateInfo, ProgressCallbacks};
 
 #[derive(Debug, Clone)]
 pub(crate) struct RegistryRequest<'a> {
@@ -308,27 +308,27 @@ impl<'a> CrateDataRequest<'a> {
     ///
     /// `cache` specifies how we may use a cache to speed up our data requests:
     /// read-write, read-only, or not at all.
-    pub(crate) fn resolve<'slf>(
-        &'slf self,
+    pub(crate) fn resolve(
+        &self,
         target_root: &Path,
         cache_settings: CacheSettings<&'a Path>,
         generation_settings: GenerationSettings,
-        callbacks: &'slf mut dyn ProgressCallbacks<'slf>,
+        callbacks: &mut dyn ProgressCallbacks,
     ) -> Result<VersionedStorage, TerminalError> {
         let version = self
             .kind
             .version()
             .context("failed to get crate version")
             .into_terminal_result()?;
-        let mut callbacks = CallbackHandler::new(
-            self.kind
+        let krate = CrateInfo {
+            name: self
+                .kind
                 .name()
                 .context("failed to get crate name")
                 .into_terminal_result()?,
             version,
-            self.is_baseline,
-            callbacks,
-        );
+            is_baseline: self.is_baseline,
+        };
 
         // We treat failures to even set up a cache to use as fatal,
         // since they almost always indicate a serious bug in our mental model.
@@ -344,23 +344,23 @@ impl<'a> CrateDataRequest<'a> {
         match cache.read() {
             // Cache hit!
             Ok(Some(entry)) => {
-                callbacks.rustdoc_cache_hit();
-                callbacks.parse_rustdoc_start(true);
+                callbacks.rustdoc_cache_hit(&krate);
+                callbacks.parse_rustdoc_start(&krate, true);
+                let start = std::time::Instant::now();
 
                 match std::fs::read_to_string(entry.metadata) {
                     Ok(text) => match serde_json::from_str(&text) {
                         Ok(metadata) => {
                             match load_rustdoc_with_optional_metadata(
-                                entry.json,
-                                metadata,
-                                &mut callbacks,
+                                entry.json, metadata, &krate, callbacks,
                             ) {
                                 Ok(data) => {
-                                    callbacks.parse_rustdoc_success(true);
+                                    callbacks.parse_rustdoc_success(&krate, true, start.elapsed());
                                     return Ok(data);
                                 }
                                 Err(e) => {
                                     callbacks.non_fatal_error(
+                                        &krate,
                                         e.context("failed to load cached rustdoc JSON"),
                                     );
                                 }
@@ -368,11 +368,13 @@ impl<'a> CrateDataRequest<'a> {
                         }
                         Err(e) => {
                             callbacks.non_fatal_error(
+                                &krate,
                                 anyhow::anyhow!(e).context("failed to parse cached metadata"),
                             );
                         }
                     },
                     Err(e) => callbacks.non_fatal_error(
+                        &krate,
                         anyhow::anyhow!(e).context("failed to read cached metadata file"),
                     ),
                 }
@@ -384,6 +386,7 @@ impl<'a> CrateDataRequest<'a> {
             // Error in the cache lookup. Record it, then move on as if cache miss.
             Err(e) => {
                 callbacks.non_fatal_error(
+                    &krate,
                     e.context("failed to perform cache lookup, continuing as if cache miss"),
                 );
             }
@@ -396,10 +399,11 @@ impl<'a> CrateDataRequest<'a> {
         );
         let doc = super::generate::generate_rustdoc(
             self,
+            &krate,
             &build_dir,
             generation_settings,
             &build_environment,
-            &mut callbacks,
+            callbacks,
         )?;
 
         // Check if we need to populate the cache.
@@ -409,7 +413,7 @@ impl<'a> CrateDataRequest<'a> {
         match cache.populate(&doc.json, &doc.metadata) {
             // Populated the cache.
             Ok(true) => {
-                callbacks.rustdoc_cache_populated();
+                callbacks.rustdoc_cache_populated(&krate);
 
                 // Clean up our build dir, since we don't need it anymore.
                 clean_up_build_dir = true;
@@ -420,23 +424,25 @@ impl<'a> CrateDataRequest<'a> {
 
             // Encountered an error while attempting to populate the cache.
             Err(e) => {
-                callbacks.non_fatal_error(e.context("failed to populate rustdoc cache"));
+                callbacks.non_fatal_error(&krate, e.context("failed to populate rustdoc cache"));
             }
         }
 
         // This time, failure to read the rustdoc is fatal.
-        callbacks.parse_rustdoc_start(false);
-        let data = load_rustdoc_with_optional_metadata(&doc.json, doc.metadata, &mut callbacks)
+        callbacks.parse_rustdoc_start(&krate, false);
+        let start = std::time::Instant::now();
+        let data = load_rustdoc_with_optional_metadata(&doc.json, doc.metadata, &krate, callbacks)
             .inspect_err(|_| {
                 let _ = doc.output_dir.keep();
             })
             .into_terminal_result()?;
-        callbacks.parse_rustdoc_success(false);
+        callbacks.parse_rustdoc_success(&krate, false, start.elapsed());
 
         if clean_up_build_dir {
             let outcome = std::fs::remove_dir_all(&build_dir);
             if let Err(e) = outcome {
                 callbacks.non_fatal_error(
+                    &krate,
                     anyhow::Error::from(e)
                         .context("failed to clean up build dir after populating rustdoc cache"),
                 );
@@ -539,7 +545,8 @@ impl<'a> CrateDataRequest<'a> {
 fn load_rustdoc_with_optional_metadata(
     json_path: &Path,
     metadata: cargo_metadata::Metadata,
-    callbacks: &mut CallbackHandler<'_>,
+    krate: &CrateInfo<'_>,
+    callbacks: &mut dyn ProgressCallbacks,
 ) -> anyhow::Result<VersionedStorage> {
     match trustfall_rustdoc::load_rustdoc(json_path, Some(metadata)) {
         Ok(data) => Ok(data),
@@ -547,7 +554,7 @@ fn load_rustdoc_with_optional_metadata(
             // Metadata parsing is brand new and might have unforeseen issues.
             // Be resilient: report the problem but don't crash --
             // instead, drop back to not checking manifest data.
-            callbacks.non_fatal_error(anyhow::Error::from(e).context("skipping package metadata due to failure to load it; package manifest checks will not discover any breakage"));
+            callbacks.non_fatal_error(krate, anyhow::Error::from(e).context("skipping package metadata due to failure to load it; package manifest checks will not discover any breakage"));
 
             trustfall_rustdoc::load_rustdoc(json_path, None).map_err(anyhow::Error::from)
         }

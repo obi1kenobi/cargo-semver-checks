@@ -227,7 +227,7 @@ pub(super) fn run_witness_with_requests(
 
 struct NoopProgressCallbacks;
 
-impl<'a> ProgressCallbacks<'a> for NoopProgressCallbacks {}
+impl ProgressCallbacks for NoopProgressCallbacks {}
 
 pub(super) fn make_test_data_storage(
     baseline_request: &CrateDataRequest<'_>,
