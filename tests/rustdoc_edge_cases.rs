@@ -29,6 +29,45 @@ fn lib_target_with_dashes() {
         .success();
 }
 
+/// Both versions have the same library name, so rustdoc would normally
+/// write both to `doc/<lib>.json` in the shared target directory.
+/// We build the baseline last, before reading either file. If it overwrote
+/// the current JSON, we'd compare the baseline with itself and miss the removal.
+#[test]
+fn detects_removed_function_with_shared_target_dir() {
+    let target_dir = tempfile::tempdir().expect("failed to create shared target directory");
+
+    let mut cmd = cargo_semver_checks();
+    cmd.current_dir("test_crates/function_missing/new")
+        .env("CARGO_TARGET_DIR", target_dir.path())
+        .args(["semver-checks", "check-release", "--baseline-root=../old"])
+        .assert()
+        .code(100)
+        .stdout(predicates::str::contains("failure function_missing:"))
+        .stdout(predicates::str::contains(
+            "function function_missing::will_be_removed_fn",
+        ));
+}
+
+#[test]
+fn reports_only_the_current_path_when_both_rustdoc_files_are_missing() {
+    let dir = tempfile::tempdir().expect("failed to create empty input directory");
+    cargo_semver_checks()
+        .current_dir(dir.path())
+        .args([
+            "semver-checks",
+            "check-release",
+            "--current-rustdoc",
+            "current.json",
+            "--baseline-rustdoc",
+            "baseline.json",
+        ])
+        .assert()
+        .code(101)
+        .stderr(predicates::str::contains("current.json"))
+        .stderr(predicates::str::contains("baseline.json").not());
+}
+
 /// Ensure that proc macro targets can be semver-checked.
 #[test]
 fn proc_macro_target() {

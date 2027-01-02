@@ -19,11 +19,11 @@ exit_code: 0
 ----- stderr -----
     Building cfg_conditional_compilation v0.1.0 (current)
        Built [TIME] (current)
-     Parsing cfg_conditional_compilation v0.1.0 (current)
-      Parsed [TIME] (current)
     Building cfg_conditional_compilation v0.1.0 (baseline)
        Built [TIME] (baseline)
+     Parsing cfg_conditional_compilation v0.1.0 (current)
      Parsing cfg_conditional_compilation v0.1.0 (baseline)
+      Parsed [TIME] (current)
       Parsed [TIME] (baseline)
     Checking cfg_conditional_compilation v0.1.0 -> v0.1.0 (no change; assume minor)
      Checked [TIME] [TOTAL] checks: [PASS] pass, [SKIP] skip

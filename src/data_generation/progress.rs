@@ -9,6 +9,8 @@ pub(crate) struct CrateInfo<'a> {
     pub(crate) is_baseline: bool,
 }
 
+/// [`Self::parse_rustdoc_start`] can run for both the current and baseline crates
+/// before [`Self::parse_rustdoc_success`] runs for either.
 /// Rebuilding after a failed cache read can produce two parse starts
 /// for one crate but only one success. Explicit files emit no progress.
 #[expect(unused_variables)] // All default implementations are no-ops.

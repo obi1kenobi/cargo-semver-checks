@@ -1,5 +1,63 @@
 use cargo_semver_checks::{ActualSemverUpdate, Check, GlobalConfig, ReleaseType, Rustdoc};
 
+/// Assert that `check_release()` reports the missing current file.
+/// Return the progress log so each test can check what happened to the baseline.
+fn assert_missing_current_file_error(baseline_package: &str) -> anyhow::Result<String> {
+    let dir = tempfile::tempdir()?;
+    let progress = dir.path().join("progress.txt");
+    let mut config = GlobalConfig::new();
+    config.set_log_level(Some(log::Level::Info));
+    config.set_stderr(Box::new(fs_err::File::create(&progress)?));
+    config.set_err_color_choice(false);
+    let current = Rustdoc::from_path(dir.path().join("missing-current.json"));
+    let baseline =
+        Rustdoc::from_root("test_crates/manifest_tests/workspace_baseline_compile_error/old");
+    let error = Check::new(current)
+        .set_packages(vec![baseline_package.to_owned()])
+        .set_baseline(baseline)
+        .check_release(&mut config)
+        .expect_err("the current rustdoc file is missing");
+    assert!(
+        error.to_string().contains("missing-current.json"),
+        "{error:#}"
+    );
+    drop(config);
+    Ok(fs_err::read_to_string(progress)?)
+}
+
+#[test]
+fn missing_current_file_takes_precedence_over_baseline_build_failure() -> anyhow::Result<()> {
+    // The baseline package `error` contains `compile_error!`. We build the baseline
+    // before opening the current file, so the build fails first.
+    let progress = assert_missing_current_file_error("error")?;
+
+    // Skipping the baseline build would also yield the missing-file error.
+    // Check that we attempted the build and never reported success.
+    assert!(
+        progress.contains("Building error ") && !progress.contains("Built"),
+        "{progress}"
+    );
+    Ok(())
+}
+
+#[test]
+fn reports_successful_baseline_load_even_when_the_current_file_is_missing() -> anyhow::Result<()> {
+    // The baseline package `no-error` builds successfully, so both loads run.
+    let progress = assert_missing_current_file_error("no-error")?;
+
+    // We report `Parsing` before reading either file. To report `Parsed`
+    // for the successful baseline load, we must call `RustdocLoadResult::finish()`
+    // before returning the current error.
+    assert!(progress.contains("Parsing no-error "), "{progress}");
+    assert!(
+        progress.lines().any(|line| {
+            line.trim_start().starts_with("Parsed ") && line.ends_with("(baseline)")
+        }),
+        "{progress}"
+    );
+    Ok(())
+}
+
 #[test]
 fn major_required_bump_if_breaking_change() {
     let current = Rustdoc::from_root("test_crates/trait_missing/old/");
