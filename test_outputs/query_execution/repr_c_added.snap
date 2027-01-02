@@ -55,4 +55,18 @@ assertion_line: 1073
       "type": String("Union"),
     },
   ],
+  "./test_crates/union_pub_field_added/": [
+    {
+      "name": String("BecameReprC"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("BecameReprC"),
+      ]),
+      "repr_C": String("#[repr(C)]"),
+      "span_begin_line": Uint64(26),
+      "span_end_line": Uint64(30),
+      "span_filename": String("src/lib.rs"),
+      "type": String("Union"),
+    },
+  ],
 }

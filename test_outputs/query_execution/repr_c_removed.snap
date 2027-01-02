@@ -97,4 +97,19 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/union_pub_field_added/": [
+    {
+      "name": String("ReprCRemoved"),
+      "old_attr": String("#[repr(C)]"),
+      "owner_type": String("Union"),
+      "path": List([
+        String("union_pub_field_added"),
+        String("ReprCRemoved"),
+      ]),
+      "span_begin_line": Uint64(64),
+      "span_end_line": Uint64(67),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
 }
