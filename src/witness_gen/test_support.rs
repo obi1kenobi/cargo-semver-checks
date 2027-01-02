@@ -240,20 +240,22 @@ pub(super) fn make_test_data_storage(
     };
     let mut callbacks = NoopProgressCallbacks;
     let baseline_storage = baseline_request
-        .resolve(
+        .prepare(
             target_dir,
             CacheSettings::None,
             generation_settings,
             &mut callbacks,
         )
+        .and_then(|doc| doc.load_without_cache_recovery(&mut callbacks))
         .expect("failed to resolve baseline rustdoc data for witness test");
     let current_storage = current_request
-        .resolve(
+        .prepare(
             target_dir,
             CacheSettings::None,
             generation_settings,
             &mut callbacks,
         )
+        .and_then(|doc| doc.load_without_cache_recovery(&mut callbacks))
         .expect("failed to resolve current rustdoc data for witness test");
     DataStorage::new(current_storage, baseline_storage)
 }
