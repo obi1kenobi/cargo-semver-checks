@@ -15,11 +15,6 @@ SemverQuery(
                         owner_type: __typename @tag @output
                         name @output
 
-                        importable_path {
-                            path @tag @output
-                            public_api @filter(op: "=", value: ["$true"])
-                        }
-
                         inherent_impl {
                             # Require both impls to cover every instantiation of their respective owners.
                             # If `Reader<u8>::read` disappears while `Reader<u16>::read` keeps a different
@@ -37,6 +32,13 @@ SemverQuery(
                                     receiver_kind: kind @tag @output
                                 }
                             }
+                        }
+
+                        # Check methods once per type, even if it has several public API paths.
+                        # Look up paths once per matching method, skipping types without a match.
+                        importable_path {
+                            path @tag @output
+                            public_api @filter(op: "=", value: ["$true"])
                         }
                     }
                 }
