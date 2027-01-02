@@ -27,6 +27,9 @@ pub(crate) trait ProgressCallbacks {
 
     fn parse_rustdoc_start(&mut self, krate: &CrateInfo<'_>, cached: bool) {}
 
+    /// `elapsed` covers reading and parsing the rustdoc JSON,
+    /// including any retry without package metadata. It excludes reading
+    /// cached Cargo metadata and any delay in reporting the result.
     fn parse_rustdoc_success(&mut self, krate: &CrateInfo<'_>, cached: bool, elapsed: Duration) {}
 
     fn non_fatal_error(&mut self, krate: &CrateInfo<'_>, error: anyhow::Error) {}

@@ -301,20 +301,26 @@ impl<'a> CrateDataRequest<'a> {
         }
     }
 
-    /// Load data for the requested crate, using the specified directories.
+    /// Load the Cargo metadata and locate or generate the rustdoc JSON without parsing it.
     ///
     /// `target_root` is the directory where we'll perform any necessary code generation
     /// to load the data. The specific operations performed there are not public API.
     ///
-    /// `cache` specifies how we may use a cache to speed up our data requests:
-    /// read-write, read-only, or not at all.
-    pub(crate) fn resolve(
+    /// `cache_settings` controls cache reads and writes for registry crates.
+    /// Local projects bypass the rustdoc cache.
+    ///
+    /// This method reads cached Cargo metadata before the load task opens
+    /// the corresponding rustdoc JSON. Before forcing an update with
+    /// [`CacheSettings::WriteOnly`], the caller must wait for any other loads to finish
+    /// reading the same entry. Otherwise, another load could pair new JSON
+    /// with old metadata.
+    pub(crate) fn prepare(
         &self,
         target_root: &Path,
-        cache_settings: CacheSettings<&'a Path>,
+        cache_settings: CacheSettings<&Path>,
         generation_settings: GenerationSettings,
         callbacks: &mut dyn ProgressCallbacks,
-    ) -> Result<VersionedStorage, TerminalError> {
+    ) -> Result<PreparedRustdoc<'_>, TerminalError> {
         let version = self
             .kind
             .version()
@@ -345,26 +351,14 @@ impl<'a> CrateDataRequest<'a> {
             // Cache hit!
             Ok(Some(entry)) => {
                 callbacks.rustdoc_cache_hit(&krate);
-                callbacks.parse_rustdoc_start(&krate, true);
-                let start = std::time::Instant::now();
-
-                match std::fs::read_to_string(entry.metadata) {
+                match fs_err::read_to_string(entry.metadata) {
                     Ok(text) => match serde_json::from_str(&text) {
                         Ok(metadata) => {
-                            match load_rustdoc_with_optional_metadata(
-                                entry.json, metadata, &krate, callbacks,
-                            ) {
-                                Ok(data) => {
-                                    callbacks.parse_rustdoc_success(&krate, true, start.elapsed());
-                                    return Ok(data);
-                                }
-                                Err(e) => {
-                                    callbacks.non_fatal_error(
-                                        &krate,
-                                        e.context("failed to load cached rustdoc JSON"),
-                                    );
-                                }
-                            }
+                            return Ok(PreparedRustdoc {
+                                json_path: Cow::Owned(entry.json.to_owned()),
+                                metadata: Some(metadata),
+                                origin: Origin::CacheHit(krate),
+                            });
                         }
                         Err(e) => {
                             callbacks.non_fatal_error(
@@ -409,47 +403,32 @@ impl<'a> CrateDataRequest<'a> {
         // Check if we need to populate the cache.
         // If the cache doesn't need to be populated, this returns `Ok(false)`.
         // Errors are genuine failures to populate the cache, such as I/O problems.
-        let mut clean_up_build_dir = false;
-        match cache.populate(&doc.json, &doc.metadata) {
+        let placeholder_to_remove = match cache.populate(&doc.json, &doc.metadata) {
             // Populated the cache.
             Ok(true) => {
                 callbacks.rustdoc_cache_populated(&krate);
-
-                // Clean up our build dir, since we don't need it anymore.
-                clean_up_build_dir = true;
+                Some(build_dir)
             }
 
             // Did not populate the cache.
-            Ok(false) => {}
+            Ok(false) => None,
 
             // Encountered an error while attempting to populate the cache.
             Err(e) => {
                 callbacks.non_fatal_error(&krate, e.context("failed to populate rustdoc cache"));
+                None
             }
-        }
+        };
 
-        // This time, failure to read the rustdoc is fatal.
-        callbacks.parse_rustdoc_start(&krate, false);
-        let start = std::time::Instant::now();
-        let data = load_rustdoc_with_optional_metadata(&doc.json, doc.metadata, &krate, callbacks)
-            .inspect_err(|_| {
-                let _ = doc.output_dir.keep();
-            })
-            .into_terminal_result()?;
-        callbacks.parse_rustdoc_success(&krate, false, start.elapsed());
-
-        if clean_up_build_dir {
-            let outcome = std::fs::remove_dir_all(&build_dir);
-            if let Err(e) = outcome {
-                callbacks.non_fatal_error(
-                    &krate,
-                    anyhow::Error::from(e)
-                        .context("failed to clean up build dir after populating rustdoc cache"),
-                );
-            }
-        }
-
-        Ok(data)
+        Ok(PreparedRustdoc {
+            json_path: Cow::Owned(doc.json),
+            metadata: Some(doc.metadata),
+            origin: Origin::Generated {
+                krate,
+                output_dir: doc.output_dir,
+                placeholder_to_remove,
+            },
+        })
     }
 
     /// A path-safe unique identifier for the placeholder build directory.
@@ -542,23 +521,187 @@ impl<'a> CrateDataRequest<'a> {
     }
 }
 
-fn load_rustdoc_with_optional_metadata(
-    json_path: &Path,
-    metadata: cargo_metadata::Metadata,
-    krate: &CrateInfo<'_>,
-    callbacks: &mut dyn ProgressCallbacks,
-) -> anyhow::Result<VersionedStorage> {
-    match trustfall_rustdoc::load_rustdoc(json_path, Some(metadata)) {
-        Ok(data) => Ok(data),
-        Err(e @ LoadingError::MetadataParsing(..)) => {
-            // Metadata parsing is brand new and might have unforeseen issues.
-            // Be resilient: report the problem but don't crash --
-            // instead, drop back to not checking manifest data.
-            callbacks.non_fatal_error(krate, anyhow::Error::from(e).context("skipping package metadata due to failure to load it; package manifest checks will not discover any breakage"));
+/// Inputs for one rustdoc JSON load.
+///
+/// Its existence indicates any necessary Cargo build has finished,
+/// but the loader has yet to open the file for parsing.
+pub(crate) struct PreparedRustdoc<'a> {
+    json_path: Cow<'a, Path>,
+    /// Only explicit JSON files lack Cargo metadata, otherwise this is always `Some`.
+    /// A cache entry must supply both the JSON file and its matching metadata.
+    metadata: Option<cargo_metadata::Metadata>,
+    origin: Origin<'a>,
+}
 
-            trustfall_rustdoc::load_rustdoc(json_path, None).map_err(anyhow::Error::from)
+/// Indication of where the rustdoc JSON comes from.
+///
+/// The source of the JSON determines which progress callbacks to run
+/// and whether the caller can rebuild the crate if loading fails.
+enum Origin<'a> {
+    /// The caller supplied only a path, so we have no crate to rebuild.
+    ExplicitFile,
+    /// A cached rustdoc JSON file.
+    ///
+    /// The caller can rebuild the registry crate if its cached JSON fails to load.
+    CacheHit(CrateInfo<'a>),
+    /// A freshly generated rustdoc JSON file.
+    ///
+    /// A failed load of freshly generated JSON is fatal, even if we cached it.
+    Generated {
+        krate: CrateInfo<'a>,
+        /// [`RustdocLoadResult::finish`] keeps this directory if loading fails
+        /// so the generated JSON remains available for inspection.
+        output_dir: tempfile::TempDir,
+        /// [`CrateDataRequest::prepare`] sets this path only after publishing both cache files.
+        /// [`RustdocLoadResult::finish`] removes the placeholder project only if
+        /// loading the generated JSON also succeeds.
+        placeholder_to_remove: Option<PathBuf>,
+    },
+}
+
+impl<'a> PreparedRustdoc<'a> {
+    pub(crate) fn from_file(path: &'a Path) -> Self {
+        Self {
+            json_path: Cow::Borrowed(path),
+            metadata: None,
+            origin: Origin::ExplicitFile,
         }
-        Err(e) => Err(anyhow::Error::from(e)),
+    }
+
+    /// Return a closure that reads and parses the rustdoc JSON.
+    /// For cached or generated files, this method reports the start of parsing
+    /// before it returns. The caller must invoke [`RustdocLoadResult::finish`]
+    /// on every result, including failures.
+    ///
+    /// The closure can run on a Rayon worker because it doesn't capture `callbacks`.
+    /// [`crate::GlobalConfig::set_stderr`] lets callers redirect progress messages
+    /// to a writer that isn't `Send`.
+    pub(crate) fn into_load_task(
+        self,
+        callbacks: &mut dyn ProgressCallbacks,
+    ) -> impl FnOnce() -> RustdocLoadResult<'a> + use<'a> {
+        match &self.origin {
+            Origin::ExplicitFile => {}
+            Origin::CacheHit(krate) => callbacks.parse_rustdoc_start(krate, true),
+            Origin::Generated { krate, .. } => callbacks.parse_rustdoc_start(krate, false),
+        }
+        move || {
+            let start = std::time::Instant::now();
+            let mut metadata_warning = None;
+            let data = match trustfall_rustdoc::load_rustdoc(&self.json_path, self.metadata) {
+                Err(e @ LoadingError::MetadataParsing(..)) => {
+                    // If we can't identify the package in Cargo metadata,
+                    // we can still run checks that rely on rustdoc JSON alone.
+                    metadata_warning = Some(anyhow::Error::from(e).context("skipping package metadata due to failure to load it; package manifest checks will not discover any breakage"));
+                    trustfall_rustdoc::load_rustdoc(&self.json_path, None)
+                }
+                result => result,
+            };
+            let data = match &self.origin {
+                Origin::ExplicitFile => data.with_context(|| {
+                    format!("failed to load rustdoc from file at `{:?}`", self.json_path)
+                }),
+                Origin::CacheHit(_) => data.context("failed to load cached rustdoc JSON"),
+                Origin::Generated { .. } => data.map_err(anyhow::Error::from),
+            };
+            RustdocLoadResult {
+                data,
+                origin: self.origin,
+                metadata_warning,
+                elapsed: start.elapsed(),
+            }
+        }
+    }
+
+    /// Load rustdoc JSON in one call when the caller knows the file
+    /// didn't come from the cache.
+    ///
+    /// This is always the case for explicit files and freshly generated JSON.
+    /// For example, [`CrateDataRequest::prepare`] skips cache reads with
+    /// [`CacheSettings::None`] or [`CacheSettings::WriteOnly`].
+    ///
+    /// If the file might come from the cache, the caller should use
+    /// [`Self::into_load_task`] and [`RustdocLoadResult::finish`] directly.
+    /// Then, when cached JSON fails to load, `finish()` returns `Ok(None)` so the caller
+    /// can rebuild the crate. This method panics instead in that case.
+    pub(crate) fn load_without_cache_recovery(
+        self,
+        callbacks: &mut dyn ProgressCallbacks,
+    ) -> Result<VersionedStorage, TerminalError> {
+        let load = self.into_load_task(callbacks);
+        Ok(load()
+            .finish(callbacks)?
+            .expect("load_without_cache_recovery() requires an explicit file or a fresh build"))
+    }
+}
+
+/// The outcome of loading a rustdoc JSON file and crate metadata.
+///
+/// The caller must move `Self` by calling [`Self::finish`] to report progress
+/// and preserve for inspection generated JSON that failed to load, if any.
+pub(crate) struct RustdocLoadResult<'a> {
+    data: anyhow::Result<VersionedStorage>,
+    /// Owns any temporary output directory until [`Self::finish`] decides whether to keep it.
+    origin: Origin<'a>,
+    /// [`Self::finish`] reports the metadata error even if the load task
+    /// successfully retried without package metadata.
+    metadata_warning: Option<anyhow::Error>,
+    /// Time to load the rustdoc JSON, including any retry without package metadata.
+    /// The caller may wait for both the current and baseline loads before calling
+    /// [`Self::finish`]. Timing until then could overstate the faster load's duration.
+    elapsed: std::time::Duration,
+}
+
+impl RustdocLoadResult<'_> {
+    /// Report progress and warnings, then clean up temporary files.
+    ///
+    /// The caller must [`Self::finish`] every load, even if another load failed.
+    /// This method preserves generated JSON that failed to load and removes
+    /// the placeholder project only after both caching and loading succeeded.
+    ///
+    /// Errors loading explicit or freshly generated files are fatal.
+    /// `Ok(None)` means cached JSON failed to load. Callers that still need the data
+    /// can use [`CacheSettings::None`] to rebuild without touching a read-only cache.
+    /// Before replacing the entry with [`CacheSettings::WriteOnly`], the caller
+    /// must wait for other loads to finish reading it (see [`CrateDataRequest::prepare`]).
+    pub(crate) fn finish(
+        self,
+        callbacks: &mut dyn ProgressCallbacks,
+    ) -> Result<Option<VersionedStorage>, TerminalError> {
+        let (krate, cached) = match &self.origin {
+            Origin::ExplicitFile => return self.data.map(Some).into_terminal_result(),
+            Origin::CacheHit(krate) => (krate, true),
+            Origin::Generated { krate, .. } => (krate, false),
+        };
+        if let Some(error) = self.metadata_warning {
+            callbacks.non_fatal_error(krate, error);
+        }
+        let data = match self.data {
+            Ok(data) => data,
+            Err(error) => {
+                if let Origin::Generated { output_dir, .. } = self.origin {
+                    // Don't delete the output directory, so the failing JSON can be analyzed.
+                    let _ = output_dir.keep();
+                    return Err(TerminalError::Other(error));
+                }
+                callbacks.non_fatal_error(krate, error);
+                return Ok(None);
+            }
+        };
+        callbacks.parse_rustdoc_success(krate, cached, self.elapsed);
+        if let Origin::Generated {
+            placeholder_to_remove: Some(dir),
+            ..
+        } = &self.origin
+            && let Err(error) = fs_err::remove_dir_all(dir)
+        {
+            callbacks.non_fatal_error(
+                krate,
+                anyhow::Error::from(error)
+                    .context("failed to clean up build dir after populating rustdoc cache"),
+            );
+        }
+        Ok(Some(data))
     }
 }
 
@@ -595,6 +738,68 @@ mod tests {
             cargo_rustdocflags: Cow::Borrowed(rustdocflags),
             toolchain_version: String::from("1.95.0"),
         }
+    }
+
+    #[test]
+    fn only_a_failed_cache_read_requests_a_rebuild() -> anyhow::Result<()> {
+        let fixture = Path::new("localdata/test_data/function_missing/old");
+        let metadata = fs_err::read_to_string(fixture.join("metadata.json"))?;
+        let cache = tempfile::tempdir()?;
+        let json = cache.path().join("function_missing.json");
+        fs_err::copy(fixture.join("rustdoc.json"), &json)?;
+
+        let mut callbacks = crate::GlobalConfig::new();
+        let cached = || PreparedRustdoc {
+            json_path: Cow::Borrowed(&json),
+            metadata: Some(serde_json::from_str(&metadata).expect("invalid fixture metadata")),
+            origin: Origin::CacheHit(CrateInfo {
+                name: "function_missing",
+                version: Cow::Borrowed("0.1.0"),
+                is_baseline: true,
+            }),
+        };
+        let load = cached().into_load_task(&mut callbacks);
+        let result = load().finish(&mut callbacks);
+        assert!(result.expect("valid cache entry").is_some());
+
+        // A cache entry can disappear between preparation and the worker opening it.
+        let load = cached().into_load_task(&mut callbacks);
+        fs_err::remove_file(&json)?;
+        let result = load().finish(&mut callbacks);
+        assert!(result.expect("cache errors are recoverable").is_none());
+
+        let explicit = PreparedRustdoc::from_file(&json).into_load_task(&mut callbacks);
+        assert!(explicit().finish(&mut callbacks).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_load_preserves_generated_json_and_placeholder() -> anyhow::Result<()> {
+        let root = tempfile::tempdir()?;
+        let output_dir = tempfile::tempdir_in(root.path())?;
+        let json = output_dir.path().join("function_missing.json");
+        fs_err::write(&json, r#"{"root":0,"format_version":99999}"#)?;
+        let placeholder = tempfile::tempdir()?;
+        let metadata =
+            fs_err::read_to_string("localdata/test_data/function_missing/old/metadata.json")?;
+        let doc = PreparedRustdoc {
+            json_path: Cow::Borrowed(&json),
+            metadata: Some(serde_json::from_str(&metadata)?),
+            origin: Origin::Generated {
+                krate: CrateInfo {
+                    name: "function_missing",
+                    version: Cow::Borrowed("0.1.0"),
+                    is_baseline: true,
+                },
+                output_dir,
+                placeholder_to_remove: Some(placeholder.path().to_owned()),
+            },
+        };
+        doc.load_without_cache_recovery(&mut crate::GlobalConfig::new())
+            .expect_err("unsupported rustdoc format");
+        assert!(json.is_file());
+        assert!(placeholder.path().is_dir());
+        Ok(())
     }
 
     #[test]

@@ -9,7 +9,10 @@ use tame_index::IndexKrate;
 use trustfall_rustdoc::VersionedStorage;
 
 use crate::GlobalConfig;
-use crate::data_generation::{CrateDataRequest, IntoTerminalResult as _, TerminalError};
+use crate::data_generation::{
+    CacheSettings, CrateDataRequest, GenerationSettings, IntoTerminalResult as _, PreparedRustdoc,
+    ProgressCallbacks, TerminalError,
+};
 use crate::manifest::Manifest;
 use crate::util::atomic_write;
 
@@ -310,19 +313,6 @@ where
     }
 }
 
-pub(crate) fn generate_rustdoc(
-    config: &mut GlobalConfig,
-    generation_settings: super::data_generation::GenerationSettings,
-    cache_settings: super::data_generation::CacheSettings<()>,
-    target_root: PathBuf,
-    data_request: &CrateDataRequest<'_>,
-) -> Result<VersionedStorage, TerminalError> {
-    let cache_dir = target_root.join("cache");
-    let cache_settings = cache_settings.with_path(cache_dir.as_path());
-
-    data_request.resolve(&target_root, cache_settings, generation_settings, config)
-}
-
 pub(crate) enum RustdocGenerator {
     File(RustdocFromFile),
     ProjectRoot(RustdocFromProjectRoot),
@@ -489,27 +479,70 @@ impl<'a> StatefulRustdocGenerator<'a, ReadyState<'a>> {
         }
     }
 
-    /// Load rustdoc from this generator into a [`VersionedStorage`]
-    pub(crate) fn load_rustdoc(
+    /// Select or generate the rustdoc JSON file without parsing it.
+    ///
+    /// For registry crates, this method looks for cached JSON and Cargo metadata.
+    /// If either file is missing or the metadata can't be read or parsed,
+    /// it builds the crate and tries to cache both files.
+    pub(crate) fn prepare_rustdoc(
         &self,
-        config: &mut GlobalConfig,
-        generation_settings: super::data_generation::GenerationSettings,
-        cache_settings: super::data_generation::CacheSettings<()>,
-    ) -> Result<VersionedStorage, TerminalError> {
-        match &self.coupled_state {
-            ReadyState::File { generator } => generator.load_rustdoc(),
+        callbacks: &mut dyn ProgressCallbacks,
+        settings: GenerationSettings,
+    ) -> Result<PreparedRustdoc<'_>, TerminalError> {
+        self.prepare_with_cache_settings(callbacks, settings, CacheSettings::ReadWrite(()))
+    }
 
+    fn prepare_with_cache_settings(
+        &self,
+        callbacks: &mut dyn ProgressCallbacks,
+        generation_settings: GenerationSettings,
+        cache_settings: CacheSettings<()>,
+    ) -> Result<PreparedRustdoc<'_>, TerminalError> {
+        match &self.coupled_state {
+            ReadyState::File { generator } => Ok(PreparedRustdoc::from_file(&generator.path)),
             ReadyState::Generator {
                 target_root,
                 data_request,
-            } => generate_rustdoc(
-                config,
+            } => data_request.prepare(
+                target_root,
+                cache_settings.with_path(&target_root.join("cache")),
                 generation_settings,
-                cache_settings,
-                target_root.to_path_buf(),
-                data_request,
+                callbacks,
             ),
         }
+    }
+
+    /// Return the loaded data or rebuild the crate if its cached JSON failed to load.
+    ///
+    /// The caller should pass the `Ok` value from `RustdocLoadResult::finish()`
+    /// for a load prepared by [`Self::prepare_rustdoc`] on this generator.
+    /// Before passing `None`, the caller must wait for other loads to finish
+    /// reading the same cache entry, because [`Self::reload_rustdoc`] can replace it.
+    pub(crate) fn rebuild_if_cache_read_failed(
+        &self,
+        callbacks: &mut dyn ProgressCallbacks,
+        settings: GenerationSettings,
+        data: Option<VersionedStorage>,
+    ) -> Result<VersionedStorage, TerminalError> {
+        match data {
+            Some(data) => Ok(data),
+            None => self.reload_rustdoc(callbacks, settings),
+        }
+    }
+
+    /// Reread an explicit file or rebuild the crate rustdoc without reading the cache.
+    ///
+    /// For registry crates, the caller must wait for other loads to finish
+    /// reading the same cache entry before calling this method. Otherwise,
+    /// the rebuild could replace the JSON after another load has already
+    /// read the old metadata.
+    pub(crate) fn reload_rustdoc(
+        &self,
+        callbacks: &mut dyn ProgressCallbacks,
+        settings: GenerationSettings,
+    ) -> Result<VersionedStorage, TerminalError> {
+        self.prepare_with_cache_settings(callbacks, settings, CacheSettings::WriteOnly(()))?
+            .load_without_cache_recovery(callbacks)
     }
 }
 
@@ -521,12 +554,6 @@ pub(crate) struct RustdocFromFile {
 impl RustdocFromFile {
     pub(crate) fn new(path: PathBuf) -> Self {
         Self { path }
-    }
-
-    pub(crate) fn load_rustdoc(&self) -> Result<VersionedStorage, TerminalError> {
-        trustfall_rustdoc::load_rustdoc(&self.path, None)
-            .with_context(|| format!("failed to load rustdoc from file at `{:?}`", self.path))
-            .into_terminal_result()
     }
 }
 

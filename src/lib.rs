@@ -1001,31 +1001,29 @@ fn generate_crate_data(
     current_loader: &rustdoc_gen::StatefulRustdocGenerator<'_, rustdoc_gen::ReadyState<'_>>,
     baseline_loader: &rustdoc_gen::StatefulRustdocGenerator<'_, rustdoc_gen::ReadyState<'_>>,
 ) -> Result<DataStorage, TerminalError> {
-    let current_crate = current_loader.load_rustdoc(
-        config,
-        generation_settings,
-        data_generation::CacheSettings::ReadWrite(()),
-    )?;
+    let current = current_loader.prepare_rustdoc(config, generation_settings)?;
+    let load_current = current.into_load_task(config);
+    let current = load_current().finish(config);
+    let current_crate =
+        current_loader.rebuild_if_cache_read_failed(config, generation_settings, current?)?;
 
-    let baseline_crate_name = &baseline_loader.get_crate_data().name;
     let current_rustdoc_version = current_crate.version();
 
     let baseline_crate = {
-        let mut baseline_crate = baseline_loader.load_rustdoc(
-            config,
-            generation_settings,
-            data_generation::CacheSettings::ReadWrite(()),
-        )?;
+        let baseline = baseline_loader.prepare_rustdoc(config, generation_settings)?;
+        let load_baseline = baseline.into_load_task(config);
+        let baseline = load_baseline().finish(config);
+        let mut baseline_crate =
+            baseline_loader.rebuild_if_cache_read_failed(config, generation_settings, baseline?)?;
 
-        // The baseline rustdoc JSON may have been cached; ensure its rustdoc version matches
-        // the version emitted by the currently-installed toolchain.
+        // The adapter requires matching rustdoc formats. A cached baseline may
+        // use an older format, so retry once with cache reads disabled.
         //
-        // The baseline and current rustdoc JSONs should have the same version.
-        // If the baseline rustdoc version doesn't match, delete the cached baseline and rebuild it.
-        //
+        // For registry baselines, `reload_rustdoc()` also tries to overwrite
+        // the stale cache entry so future checks can reuse the new JSON.
         // Fix for: https://github.com/obi1kenobi/cargo-semver-checks/issues/415
         if baseline_crate.version() != current_rustdoc_version {
-            let crate_name = baseline_crate_name;
+            let crate_name = &baseline_loader.get_crate_data().name;
             config
                 .shell_status(
                     "Removing",
@@ -1033,11 +1031,8 @@ fn generate_crate_data(
                 )
                 .into_terminal_result()?;
 
-            baseline_crate = baseline_loader.load_rustdoc(
-                config,
-                generation_settings,
-                data_generation::CacheSettings::WriteOnly(()),
-            )?;
+            drop(baseline_crate);
+            baseline_crate = baseline_loader.reload_rustdoc(config, generation_settings)?;
 
             assert_eq!(
                 baseline_crate.version(),
