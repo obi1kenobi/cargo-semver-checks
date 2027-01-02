@@ -91,6 +91,25 @@ source: src/query.rs
       "visibility_limit": String("public"),
     },
   ],
+  "./test_crates/trait_impl_doc_hidden/": [
+    {
+      "auto_trait": String("Send"),
+      "auto_trait_path": List([
+        String("core"),
+        String("marker"),
+        String("Send"),
+      ]),
+      "name": String("HiddenSendImplRemoved"),
+      "path": List([
+        String("trait_impl_doc_hidden"),
+        String("HiddenSendImplRemoved"),
+      ]),
+      "span_begin_line": Uint64(20),
+      "span_end_line": Uint64(20),
+      "span_filename": String("src/lib.rs"),
+      "visibility_limit": String("public"),
+    },
+  ],
   "./test_crates/union_field_added/": [
     {
       "auto_trait": String("Send"),
