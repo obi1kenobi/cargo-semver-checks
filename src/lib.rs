@@ -95,6 +95,14 @@ impl RustdocIndexingMode {
 
 impl Rustdoc {
     /// Use an existing rustdoc file.
+    ///
+    /// The caller must keep this JSON file unchanged throughout the check.
+    /// Before reading the file, `cargo-semver-checks` may build the other version
+    /// of the crate or update its rustdoc cache for registry crates.
+    ///
+    /// If either operation overwrites the file, the check could compare
+    /// a version with itself and miss breaking changes. The caller can
+    /// prevent this by passing the path to a separate copy.
     pub fn from_path(rustdoc_path: impl Into<PathBuf>) -> Self {
         Self {
             source: RustdocSource::Rustdoc(rustdoc_path.into()),
@@ -1001,18 +1009,38 @@ fn generate_crate_data(
     current_loader: &rustdoc_gen::StatefulRustdocGenerator<'_, rustdoc_gen::ReadyState<'_>>,
     baseline_loader: &rustdoc_gen::StatefulRustdocGenerator<'_, rustdoc_gen::ReadyState<'_>>,
 ) -> Result<DataStorage, TerminalError> {
+    // Preparing both crates in parallel could hide breaking changes.
+    //
+    // For a local build, `prepare_rustdoc()` writes a placeholder `Cargo.toml`
+    // whose path dependency tells Cargo which source tree to document.
+    // Two checkouts of the same crate version can use the same manifest
+    // when they share a target directory and build settings.
+    //
+    // If the baseline build replaced that manifest before Cargo read it
+    // for the current build, we'd mistakenly compare the baseline with itself.
     let current = current_loader.prepare_rustdoc(config, generation_settings)?;
+    // Defer any baseline preparation error.
+    // A terminal error loading or rebuilding the current crate takes precedence.
+    let baseline = baseline_loader.prepare_rustdoc(config, generation_settings);
+
+    // Each build writes its JSON to a separate directory, so we can wait
+    // until the baseline build finishes to load the current file.
+    // This keeps JSON parsing from competing with Cargo for CPU time.
     let load_current = current.into_load_task(config);
-    let current = load_current().finish(config);
+    let load_baseline = baseline.map(|doc| doc.into_load_task(config));
+    let (current, baseline) = rayon::join(load_current, || load_baseline.map(|load| load()));
+
+    // Call `finish()` on every load result before returning either error.
+    // Skipping it could delete generated JSON that failed to load,
+    // or leave a placeholder project behind after a successful cache write and load.
+    let current = current.finish(config);
+    let baseline = baseline.and_then(|loaded| loaded.finish(config));
     let current_crate =
         current_loader.rebuild_if_cache_read_failed(config, generation_settings, current?)?;
 
     let current_rustdoc_version = current_crate.version();
 
     let baseline_crate = {
-        let baseline = baseline_loader.prepare_rustdoc(config, generation_settings)?;
-        let load_baseline = baseline.into_load_task(config);
-        let baseline = load_baseline().finish(config);
         let mut baseline_crate =
             baseline_loader.rebuild_if_cache_read_failed(config, generation_settings, baseline?)?;
 

@@ -19,9 +19,9 @@ Failed in:
 --- stderr ---
     Building error v0.1.0 (current)
        Built [TIME] (current)
+    Building error v0.1.0 (baseline)
      Parsing error v0.1.0 (current)
       Parsed [TIME] (current)
-    Building error v0.1.0 (baseline)
 error: running cargo-doc on crate 'error' failed with output:
 -----
  Documenting error v0.1.0 ([ROOT]/test_crates/manifest_tests/workspace_baseline_compile_error/old/error)
@@ -48,11 +48,11 @@ note: the following command can be used to reproduce the error:
 
     Building no-error v0.1.0 (current)
        Built [TIME] (current)
-     Parsing no-error v0.1.0 (current)
-      Parsed [TIME] (current)
     Building no-error v0.1.0 (baseline)
        Built [TIME] (baseline)
+     Parsing no-error v0.1.0 (current)
      Parsing no-error v0.1.0 (baseline)
+      Parsed [TIME] (current)
       Parsed [TIME] (baseline)
     Checking no-error v0.1.0 -> v0.1.0 (no change; assume minor)
      Checked [TIME] [TOTAL] checks: [PASS] pass, 1 fail, 0 warn, [SKIP] skip

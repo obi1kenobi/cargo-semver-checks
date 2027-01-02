@@ -28,11 +28,11 @@ Failed in:
 --- stderr ---
     Building a v0.1.0 (current)
        Built [TIME] (current)
-     Parsing a v0.1.0 (current)
-      Parsed [TIME] (current)
     Building a v0.1.0 (baseline)
        Built [TIME] (baseline)
+     Parsing a v0.1.0 (current)
      Parsing a v0.1.0 (baseline)
+      Parsed [TIME] (current)
       Parsed [TIME] (baseline)
     Checking a v0.1.0 -> v0.1.0 (no change; assume minor)
      Checked [TIME] [TOTAL] checks: [PASS] pass, 1 fail, 0 warn, [SKIP] skip
@@ -41,11 +41,11 @@ Failed in:
     Finished [TIME] a
     Building c v0.1.0 (current)
        Built [TIME] (current)
-     Parsing c v0.1.0 (current)
-      Parsed [TIME] (current)
     Building c v0.1.0 (baseline)
        Built [TIME] (baseline)
+     Parsing c v0.1.0 (current)
      Parsing c v0.1.0 (baseline)
+      Parsed [TIME] (current)
       Parsed [TIME] (baseline)
     Checking c v0.1.0 -> v0.1.0 (no change; assume minor)
      Checked [TIME] [TOTAL] checks: [PASS] pass, 1 fail, 0 warn, [SKIP] skip
